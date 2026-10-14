@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils"
 // ─── Tema por perfil ──────────────────────────────────────────────────────────
 // Cores institucionais Petrobras:
 //   Verde   #00A859 / dark #008A48
-//   Amarelo #FDB913 / dark #E5A510
+//   Amarelo #2F4F4F / dark #2F4F4F
 //   Azul    #003F7F / dark #0055AA
 
 type ProfileTheme = {
@@ -51,18 +51,18 @@ type ProfileTheme = {
 function getProfileTheme(userType: string | undefined): ProfileTheme {
   switch (userType) {
     case "supervisor":
-      // Gestor → Amarelo Petrobras
+      // Gestor → #2F4F4F (dark slate green)
       return {
         label: "Gestor",
         Icon: ShieldAlert,
-        headerStyle: { background: "linear-gradient(135deg, #e5a510 0%, #fdb913 55%, #f5c842 100%)" },
+        headerStyle: { background: "linear-gradient(135deg, #1e3535 0%, #2f4f4f 55%, #3d6666 100%)" },
         avatarRingClass: "ring-2 ring-offset-1",
-        avatarRingStyle: { "--tw-ring-color": "#fdb913" } as React.CSSProperties,
+        avatarRingStyle: { "--tw-ring-color": "#2f4f4f" } as React.CSSProperties,
         activeClass: "font-semibold",
-        activeStyle: { backgroundColor: "rgba(253,185,19,0.12)", color: "#7a5300" },
+        activeStyle: { backgroundColor: "rgba(47,79,79,0.10)", color: "#1e3535" },
         hoverClass: "transition-all duration-150",
-        dotStyle: { backgroundColor: "#fdb913" },
-        badgeStyle: { color: "#7a5300" },
+        dotStyle: { backgroundColor: "#2f4f4f" },
+        badgeStyle: { color: "#1e3535" },
       }
     case "admin":
       // Monitor → Azul Petrobras

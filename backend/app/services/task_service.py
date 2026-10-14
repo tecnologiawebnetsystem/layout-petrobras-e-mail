@@ -8,6 +8,7 @@ Responsabilidades:
 - Desativar usuários internos cujos compartilhamentos estão todos em estado terminal
 - Desativar supervisores sem compartilhamentos pendentes de aprovação
 - Enviar e-mails de notificação sobre expiração de compartilhamentos
+- Purgar registros antigos das tabelas `audit` e `email_log` (retenção configurável)
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Como acionar em PRODUÇÃO
@@ -64,16 +65,18 @@ Sequência de execução do job
 from __future__ import annotations
 
 import logging
-from datetime import datetime, UTC
+from datetime import datetime, UTC, timedelta
 from typing import TYPE_CHECKING
 
-from sqlmodel import Session, select
+from sqlmodel import Session, select, delete
 from sqlalchemy import or_
 
 from app.models.share import Share, ShareStatus
 from app.models.share_file import ShareFile
 from app.models.restricted_file import RestrictedFile
 from app.models.user import User, TypeUser
+from app.models.audit import Audit
+from app.models.email_log import EmailLog
 from app.services.audit_service import log_event
 from app.services.token_service import (
     deactivate_external_if_no_active_share,
@@ -260,13 +263,73 @@ def deactivate_stale_users(session: Session) -> dict[str, int]:
 
 
 # ---------------------------------------------------------------------------
+# Purge de logs antigos
+# ---------------------------------------------------------------------------
+
+def purge_old_logs(session: Session) -> dict[str, int]:
+    """
+    Remove registros antigos das tabelas `audit` e `email_log` conforme os
+    prazos de retenção configurados em settings:
+
+    - audit_log_retention_days (padrão: 365 dias / 1 ano)
+    - email_log_retention_days (padrão: 90 dias)
+
+    Defina 0 (zero) em qualquer uma das configurações para desabilitar o purge
+    daquela tabela.
+
+    Retorna contagem de registros removidos por tabela.
+    """
+    from app.core.config import settings
+
+    now = datetime.now(UTC)
+    audit_deleted = 0
+    email_log_deleted = 0
+
+    # Purge da tabela audit
+    if settings.audit_log_retention_days > 0:
+        cutoff_audit = now - timedelta(days=settings.audit_log_retention_days)
+        result = session.exec(
+            delete(Audit).where(Audit.created_at < cutoff_audit)
+        )
+        audit_deleted = result.rowcount or 0
+        if audit_deleted:
+            session.commit()
+            logger.info(
+                "task_service: purge audit — %d registros removidos (cutoff=%s)",
+                audit_deleted,
+                cutoff_audit.date(),
+            )
+
+    # Purge da tabela email_log
+    if settings.email_log_retention_days > 0:
+        cutoff_email = now - timedelta(days=settings.email_log_retention_days)
+        result = session.exec(
+            delete(EmailLog).where(EmailLog.created_at < cutoff_email)
+        )
+        email_log_deleted = result.rowcount or 0
+        if email_log_deleted:
+            session.commit()
+            logger.info(
+                "task_service: purge email_log — %d registros removidos (cutoff=%s)",
+                email_log_deleted,
+                cutoff_email.date(),
+            )
+
+    return {
+        "audit_purged": audit_deleted,
+        "email_log_purged": email_log_deleted,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Entry point principal
 # ---------------------------------------------------------------------------
 
 def run_cleanup_job(session: Session) -> dict:
     """
     Ponto de entrada principal das rotinas de manutenção.
-    Executa as etapas em sequência: expiração de shares → limpeza S3 → desativação de usuários.
+    Executa as etapas em sequência: expiração de shares → limpeza S3 →
+    desativação de usuários → purge de logs antigos.
     Pode ser acionado pelo endpoint admin ou por scheduler externo (cron/APScheduler/Lambda).
     Retorna um dict consolidado com os resultados de cada etapa.
     """
@@ -277,6 +340,7 @@ def run_cleanup_job(session: Session) -> dict:
     result.update(expire_overdue_shares(session))
     result.update(cleanup_completed_share_files(session))
     result.update(deactivate_stale_users(session))
+    result.update(purge_old_logs(session))
 
     logger.info("task_service: job concluído — %s", result)
     return result

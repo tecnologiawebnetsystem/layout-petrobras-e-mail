@@ -12,7 +12,7 @@ RUN dotnet publish mip-sdk-worker.csproj \
         -o /app/publish
 
 # ── Stage 2: Runtime ─────────────────────────────────────────────────────────
-FROM registry.petrobras.com.br/imagens-devops/base/petro-aspnet-8_0
+FROM imagens-base.petrobras.dev.br/petro-aspnet-8_0:latest
 
 ARG PORT=8081
 

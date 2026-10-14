@@ -1,3 +1,4 @@
+/** @jest-environment node */
 import { POST } from './route'
 import { proxyJSON } from '@/lib/api/route-handler-utils'
 

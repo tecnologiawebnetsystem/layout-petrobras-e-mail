@@ -4,11 +4,11 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useAuthStore } from "@/lib/stores/auth-store"
 import { useWorkflowStore } from "@/lib/stores/workflow-store"
-import { usePermissions, checkAnyPermission } from "@/lib/auth/permissions"
+import { usePermissions } from "@/lib/auth/permissions"
 import { AppHeader } from "@/components/shared/app-header"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ClipboardCheck, Shield } from "lucide-react"
+import { ClipboardCheck } from "lucide-react"
 import { BreadcrumbNav } from "@/components/shared/breadcrumb-nav"
 import { ScrollToTop } from "@/components/shared/scroll-to-top"
 import { FullPageLoader } from "@/components/ui/full-page-loader"
@@ -17,6 +17,7 @@ import { ApprovalMetricsCards } from "@/components/supervisor/approval-metrics-c
 import { ApprovalFilters } from "@/components/supervisor/approval-filters"
 import { ApprovalList } from "@/components/supervisor/approval-list"
 import { ExportCsvDialog } from "@/components/shared/export-csv-dialog"
+import { ProtectedRoute } from "@/components/auth/protected-route"
 
 const SUPERVISOR_SHARES_EXPORT_COLUMNS = [
   { key: "id", label: "ID" },
@@ -36,33 +37,17 @@ const SUPERVISOR_SHARES_EXPORT_COLUMNS = [
   { key: "expires_at", label: "Expira em" },
 ]
 
-export default function SupervisorPage() {
+function SupervisorPage() {
   const router = useRouter()
-  const { user, isAuthenticated } = useAuthStore()
   const { uploads, loadAllSupervisorShares } = useWorkflowStore()
   const { hasPermission } = usePermissions()
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
-  const [isLoading, setIsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState("aprovacoes")
 
-
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (!isAuthenticated) { router.push("/"); return }
-      // Guard por permissao granular (CAv4). Fallback para userType em sessoes antigas.
-      const hasGestorPermission = checkAnyPermission(user?.permissions, ["shares:approve", "shares:reject"])
-      const hasGestorByRole = user?.userType === "supervisor"
-      if (!hasGestorPermission && !hasGestorByRole) {
-        router.push("/")
-      } else {
-        loadAllSupervisorShares()
-        setIsLoading(false)
-      }
-    }, 1500)
-
-    return () => clearTimeout(timer)
-  }, [isAuthenticated, user, router, loadAllSupervisorShares])
+    loadAllSupervisorShares()
+  }, [loadAllSupervisorShares])
 
   const pendingCount = uploads.filter((u) => u.status === "pending").length
   const approvedCount = uploads.filter((u) => u.status === "approved").length
@@ -91,19 +76,9 @@ export default function SupervisorPage() {
     setStatusFilter("all")
   }
 
-  if (isLoading) {
-    return <FullPageLoader message="Carregando painel do gestor..." subMessage="Buscando compartilhamentos e dados" />
-  }
-
-  // Render guard alinhado ao useEffect: permissao granular + fallback por role
-  const hasGestorAccess = checkAnyPermission(user?.permissions, ["shares:approve", "shares:reject"]) || user?.userType === "supervisor"
-  if (!isAuthenticated || !hasGestorAccess) {
-    return null
-  }
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
-      <AppHeader subtitle="Solução de Compartilhamento de Arquivos Confidenciais" />
+      <AppHeader subtitle="Solução de Compartilhamento de Arquivos Corporativos" />
       <ScrollToTop />
 
       <main className="container mx-auto px-4 py-6 max-w-7xl">
@@ -113,7 +88,7 @@ export default function SupervisorPage() {
         />
 
         <PageHeader
-          icon={Shield}
+          icon={ClipboardCheck}
           title="Painel do Gestor"
           subtitle="Gerencie aprovações, compartilhamentos e visualize logs do sistema"
         />
@@ -184,5 +159,17 @@ export default function SupervisorPage() {
         </Tabs>
       </main>
     </div>
+  )
+}
+
+export default function SupervisorPageWrapper() {
+  return (
+    <ProtectedRoute
+      allowedUserTypes={["supervisor"]}
+      requiredPermissions={["shares:approve", "shares:reject"]}
+      pageLabel="Painel do Gestor"
+    >
+      <SupervisorPage />
+    </ProtectedRoute>
   )
 }

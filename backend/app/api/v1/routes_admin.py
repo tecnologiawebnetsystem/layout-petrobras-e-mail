@@ -20,9 +20,11 @@ from datetime import datetime, UTC, timedelta
 from pathlib import Path
 from typing import Optional
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlmodel import Session, select, func, or_
 
+from app.core.config import settings
 from app.db.session import get_session
 from app.models.user import User, TypeUser
 from app.models.share import Share, ShareStatus
@@ -34,6 +36,7 @@ from app.utils.authz import require_admin
 from app.utils.csv_export import build_csv_response, parse_columns, EXPORT_MAX_ROWS
 from app.services.audit_service import log_event
 from app.services.task_service import run_cleanup_job
+from app.services.cav4_auth_service import clear_oidc_cache
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -911,10 +914,6 @@ def admin_mip_diagnostico():
     Executa uma série de verificações da integração MIP SDK e retorna
     um relatório JSON com o resultado de cada etapa.
     """
-    import httpx
-
-    from app.core.config import settings
-
     checks: list[dict] = []
 
     mip_enabled = settings.mip_processing_enabled
@@ -1033,6 +1032,8 @@ def trigger_cleanup(
     - Expira shares vencidos e remove arquivos S3
     - Desativa usuários externos/internos/supervisores sem atividade pendente
     - Envia e-mails de notificação de expiração
+    - Purga registros antigos de `audit` (retenção: AUDIT_LOG_RETENTION_DAYS, padrão 365 dias)
+    - Purga registros antigos de `email_log` (retenção: EMAIL_LOG_RETENTION_DAYS, padrão 90 dias)
 
     Equivale ao job automático que deve ser configurado externamente (cron/APScheduler).
     """
@@ -1051,5 +1052,36 @@ def trigger_cleanup(
         "timestamp": datetime.now(UTC).isoformat(),
         "triggered_by": user.email,
         "result": result,
+    }
+
+@router.post("/cache/clear-oidc")
+def admin_clear_oidc_cache(
+    user: User = Depends(require_admin),
+    request: Request = None,
+    session: Session = Depends(get_session),
+):
+    """
+    Invalida o cache OIDC/JWKS em memória do processo.
+
+    Necessário quando variáveis de ambiente do CAv4 são rotacionadas
+    (ex: troca RIC → DMZ) sem restart do processo/container.
+    Após a chamada, a próxima requisição de login buscará o discovery
+    e as chaves JWKS novamente a partir das variáveis atuais.
+    """
+    clear_oidc_cache()
+
+    log_event(
+        session=session,
+        action="CLEAR_OIDC_CACHE",
+        user_id=user.id,
+        detail="Cache OIDC/JWKS invalidado manualmente via painel admin",
+        ip=request.client.host if request else None,
+        user_agent=request.headers.get("User-Agent") if request else None,
+    )
+
+    return {
+        "timestamp": datetime.now(UTC).isoformat(),
+        "triggered_by": user.email,
+        "detail": "Cache OIDC/JWKS invalidado com sucesso.",
     }
 

@@ -40,7 +40,7 @@ router = APIRouter(prefix="/mip/auth", tags=["MIP Auth"])
 # ---------------------------------------------------------------------------
 
 _AADRM_SCOPE  = "https://aadrm.com/user_impersonation"
-_POLICY_SCOPE = "https://syncservice.o365syncservice.com/user_impersonation"
+_POLICY_SCOPE = "https://syncservice.o365syncservice.com/.default";
 
 _SESSION_TTL  = timedelta(minutes=20)
 

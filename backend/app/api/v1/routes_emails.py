@@ -27,7 +27,6 @@ from app.core.config import settings
 
 router = APIRouter(prefix="/emails", tags=["Emails"])
 
-
 # =====================================================
 # Schemas
 # =====================================================

@@ -300,7 +300,6 @@ export default function UploadPage() {
       const payload = JSON.stringify({
         area_id: null, // null = usar/criar área automática do usuário
         external_email: recipient,
-        created_by_id: Number(user!.id),
         expiration_hours: expirationHours,
         name: description.substring(0, 255),
         description,
@@ -370,7 +369,7 @@ export default function UploadPage() {
   return (
     <ProtectedRoute allowedUserTypes={["internal", "supervisor"]} requiredPermissions={["file:upload", "shares:create"]}>
       <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
-        <AppHeader subtitle="Solução de Compartilhamento de Arquivos Confidenciais" />
+        <AppHeader subtitle="Solução de Compartilhamento de Arquivos Corporativos" />
 
         <main className="container mx-auto px-4 py-6 max-w-7xl pb-20">
           <BreadcrumbNav

@@ -3,68 +3,78 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-ROLE_PERMISSIONS = {
-    # "admin" cobre o papel CAv4 "CD_PAPEL_AUDITOR", que é convertido para "admin"
-    # internamente em resolve_access_from_cav4_roles (auditor → admin).
-    # Não existe entrada separada "auditor" aqui — ambos têm acesso total (*).
-    "admin": ["*"],
+# =============================================================================
+# ÁRVORE DE PAPÉIS E PERMISSÕES — SCAC
+# =============================================================================
+#
+# Origem dos papéis (CAV4 → papel interno):
+#
+#   Código CAV4            │ Papel interno  │ Permissões reais (CAV4)
+#   ───────────────────────┼────────────────┼────────────────────────────────
+#   CD_PAPEL_AUDITOR       │ admin          │ audit:read
+#                          │                │ Nota: "auditor" e "admin" são o
+#                          │                │ mesmo papel — confusão de nomes.
+#                          │                │ Usado para acessar o painel de
+#                          │                │ monitoramento da aplicação.
+#   CD_PAPEL_SUPERVISOR    │ supervisor     │ shares:*, file:upload/download,
+#                          │                │ report:read
+#   CD_PAPEL_USUARIO       │ internal       │ shares:*, file:upload
+#   (sem papel no CAV4)    │ external_user  │ file:download (via OTP)
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# FALLBACK LOCAL: ativado apenas quando o CAV4 não retorna resources.
+# Em fluxo normal as permissions vêm de GET /api/users/{login}/resources.
+# =============================================================================
 
-    "supervisor": [        
+ROLE_PERMISSIONS = {
+    # CD_PAPEL_AUDITOR
+    "admin": [
+        "audit:read",
+    ],
+
+    # CD_PAPEL_SUPERVISOR.
+    "supervisor": [
         "shares:read",
+        "shares:create",
+        "shares:cancel",
+        "shares:delete",
+        "shares:resend",
         "shares:approve",
         "shares:reject",
         "shares:extend",
-        "shares:resend",
         "shares:file:delete",
         "shares:download",
+        "file:upload",
+        "file:download",
         "report:read",
     ],
 
+    # CD_PAPEL_USUARIO.
     "internal": [
-        "shares:create",
-        "shares:read",
         "shares:cancel",
+        "shares:create",
         "shares:delete",
+        "shares:read",
         "shares:resend",
         "file:upload",
     ],
 
+    # external_user -> sem papel CAV4; autentica por OTP (TokenAccess).
     "external_user": [
         "file:download",
     ],
 }
 
-# Mapeamento de módulos da aplicação para as permissões que os desbloqueiam.
-# Usado para calcular `allowed_modules` a partir da lista de permissões do usuário.
-# Uma única permissão do módulo já é suficiente para habilitá-lo (lógica OR).
-MODULE_PERMISSIONS: dict[str, list[str]] = {
+# Mapeamento de módulos -> permissões que os desbloqueiam (lógica OR).
+MODULE_ACTIVATION_RULES: dict[str, list[str]] = {
     "upload":            ["file:upload", "shares:create"],
     "compartilhamentos": ["shares:read"],
-    "supervisor":        ["shares:approve"],
     "historico":         ["shares:read"],
+    "supervisor":        ["shares:approve"],
     "logs":              ["report:read"],
-    "admin":             ["*"],
+    "auditoria":         ["audit:read"],
     "download":          ["file:download"],
-}
-
-
-
-MODULE_ACTIVATION_RULES: dict[str, list[str]] = {
-
-    # Remetente
-    "upload": ["file:upload", "shares:create"],
-    "compartilhamentos": ["shares:read"],
-    "historico": ["shares:read"],
-    # Supervisor
-    "supervisor": ["shares:approve"],
-    # Logs
-    "logs": ["report:read"],
-    # Auditor
-    "auditoria": ["audit:read"],
-    # Usuário externo
-    "download": ["file:download"],
-    # Admin local / fallback (*)
-    "admin": ["*"],
+    "admin":             ["audit:read"],   # módulo admin ativado por audit:read
 }
 
 
@@ -72,16 +82,10 @@ def resolve_permissions(roles: List[str]) -> List:
     """
     Resolve permissões com base nas roles do usuário.
 
-    ⚠️ IMPORTANTE:
-    - Este método é usado como FALLBACK quando o CAV4 não retorna resources.
-    - Em fluxo normal, as permissions devem vir diretamente do CAV4.
+    FALLBACK => usado apenas quando o CAV4 não retorna resources.
+    Em fluxo normal as permissions vêm de Cav4Client.get_user_resources().
     """
-    
-    logger.warning(
-        "FALLBACK_LOCAL_PERMISSIONS_USADO roles=%s",
-        roles
-    )
-
+    logger.warning("FALLBACK_LOCAL_PERMISSIONS_USADO roles=%s", roles)
 
     if not roles:
         logger.warning("resolve_permissions chamado com roles vazias.")
@@ -94,8 +98,8 @@ def resolve_permissions(roles: List[str]) -> List:
 
         if not role_perms:
             logger.warning("Role sem mapeamento local: %s", role)
+            continue
 
-        # Admin / auditor têm acesso total
         if "*" in role_perms:
             logger.debug("Role '%s' possui acesso total (*)", role)
             return ["*"]
@@ -103,27 +107,17 @@ def resolve_permissions(roles: List[str]) -> List:
         permissions.update(role_perms)
 
     result = sorted(list(permissions))
-
-    logger.debug(
-        "resolve_permissions (fallback): roles=%s → permissions=%s",
-        roles,
-        result
-    )
-
+    logger.debug("resolve_permissions: roles=%s → permissions=%s", roles, result)
     return result
 
 
 def get_allowed_modules(permissions: List[str]) -> List[str]:
     """
-    Calcula quais módulos da aplicação o usuário pode acessar,
-    com base na lista de permissões resolvida.
+    Calcula quais módulos o usuário pode acessar com base nas permissões.
 
     - Se permissions contiver "*", todos os módulos são liberados.
-    - Caso contrário, um módulo é liberado quando o usuário possui
-      pelo menos UMA das permissões listadas em MODULE_PERMISSIONS[módulo].
-
-    Esta função é usada para compor o campo `allowed_modules` na
-    resposta de login, que o frontend armazena no auth-store.
+    - Caso contrário, um módulo é liberado com pelo menos UMA permissão
+      correspondente em MODULE_ACTIVATION_RULES (lógica OR).
     """
     if "*" in permissions:
         return sorted(MODULE_ACTIVATION_RULES.keys())
@@ -136,11 +130,3 @@ def get_allowed_modules(permissions: List[str]) -> List[str]:
     return sorted(allowed)
 
 
-def resolve_module_permissions(module: str) -> List[str]:
-    """
-    Retorna as permissões necessárias para acessar um módulo específico.
-    Útil para geração de documentação e testes.
-
-    Retorna lista vazia se o módulo não for reconhecido.
-    """
-    return MODULE_PERMISSIONS.get(module, [])

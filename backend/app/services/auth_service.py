@@ -19,7 +19,8 @@ from app.utils.session_jwt import create_app_jwt, create_session_jwt
 from app.services.local_auth_service import (
     dev_signup, dev_set_password, login, LocalAuthError)
 from app.services.audit_service import log_event
-from app.services.cav4_auth_service import get_cav4_user_details, add_role_to_user_with_fallback
+from app.services.authorization_service import get_allowed_modules, resolve_permissions
+from app.services.cav4_auth_service import get_cav4_user_details
 
 logger = logging.getLogger(__name__)
 
@@ -44,15 +45,6 @@ def _pick_login_values(
         or fallback_login
     )
     return login_cav4, employee_id
-
-
-def _supervisor_role_candidates() -> list[str]:
-    """Retorna lista de códigos de papel para supervisor em ordem de tentativa."""
-    configured = [str(r).strip() for r in (settings.cav4_supervisor_role_names or []) if str(r).strip()]
-    fallback = "CD_PAPEL_SUPERVISOR"
-    if fallback not in configured:
-        configured.append(fallback)
-    return configured
 
 
 def resolve_primary_role(user: User) -> str:
@@ -312,69 +304,13 @@ def sync_user_from_access(
             session.flush()
             logger.info("Manager vinculado ao usuario=%s (manager_id=%s)", user.email, resolved_manager.id)
 
-        # ── Atribuir papel CD_PAPEL_SUPERVISOR no CAv4 ────────────────────────
-        # Quando a gestora é provisionada ou já existe no banco, atribuir o papel
-        # no CAv4 para que ela tenha acesso quando fizer login.
-        # Usa o access_token do usuário atual (que está fazendo login) para chamar
-        # a API de admin do CAv4 — esse usuário também precisa ter permissões.
-        manager_role_login = resolved_manager.login_cav4 or resolved_manager.employee_id
-        if access_token and manager_role_login:
-            try:
-                last_reason = ""
-                assigned_any = False
-                for role_code in _supervisor_role_candidates():
-                    assigned, source = add_role_to_user_with_fallback(
-                        login=manager_role_login,
-                        role_code=role_code,
-                        user_access_token=access_token,
-                    )
-                    if assigned:
-                        logger.info("Papel %s atribuido para manager=%s via %s", role_code, resolved_manager.email, source)
-                        assigned_any = True
-                        break
-                    last_reason = f"{role_code}:{source}"
+        # NOTA: atribuição de CD_PAPEL_SUPERVISOR via /api/admin/ removida.
+        # A gestão de papéis no CAv4 é feita externamente (grupos corporativos).
+        # O papel supervisor é obtido por consulta no login via resolve_roles_from_cav4().
 
-                if not assigned_any:
-                    logger.warning(
-                        "Nao foi possivel atribuir papel CAv4 para manager=%s (motivo=%s)",
-                        resolved_manager.email,
-                        last_reason or "sem_motivo",
-                    )
-            except Exception as exc:
-                # Não bloqueia login do subordinado se integração CAv4 falhar.
-                logger.warning("Falha ao atribuir papel CAv4 para manager=%s: %s", resolved_manager.email, exc)
-
-    # ── Atribuir papel para supervisores (gestoras) quando fazem login ────────
-    # Se o usuário é supervisor e tem employee_id/login_cav4 (matrícula CAv4),
-    # tentar atribuir o papel CD_PAPEL_SUPERVISOR no CAv4 (caso não tenha sido
-    # atribuído quando foi provisionado como gestor de outro usuário).
-    # Isso garante que gestoras criadas sem matrícula agora recebam o papel
-    # assim que fazerem login e tiverem sua identidade CAv4 completa.
-    if user.is_supervisor and access_token and (user.employee_id or user.login_cav4):
-        supervisor_login = user.login_cav4 or user.employee_id
-        try:
-            last_reason = ""
-            assigned_any = False
-            for role_code in _supervisor_role_candidates():
-                assigned, source = add_role_to_user_with_fallback(
-                    login=supervisor_login,
-                    role_code=role_code,
-                    user_access_token=access_token,
-                )
-                if assigned:
-                    logger.info("Papel %s atribuido para supervisor=%s via %s", role_code, user.email, source)
-                    assigned_any = True
-                    break
-                last_reason = f"{role_code}:{source}"
-
-            if not assigned_any:
-                logger.warning(
-                    "Nao foi possivel atribuir papel CAv4 para supervisor=%s (motivo=%s)",
-                    user.email,
-                    last_reason or "sem_motivo",
-                )
-        except Exception as exc:
-            logger.warning("Falha ao atribuir papel CAv4 para supervisor=%s: %s", user.email, exc)
+    # NOTA: atribuição de papel CAv4 para supervisores no login removida.
+    # O papel supervisor é determinado pelo CAv4 via grupos corporativos,
+    # consultado em resolve_roles_from_cav4() antes de sync_user_from_access().
 
     session.commit()
     session.refresh(user)
@@ -444,26 +380,46 @@ class LocalAuthProvider:
     def set_password(self, session: Session, email: str, new_password: str) -> None:
         return dev_set_password(session, email, new_password)
 
-    def login(self, session: Session, email: str, password: str) -> JSONResponse:
+    def login(self, session: Session, email: str, password: str, request=None) -> JSONResponse:
         try:
             user = login(session, email, password, max_attempts=5, cooldown_minutes=15)
         except LocalAuthError as e:
             raise HTTPException(status_code=401, detail=str(e))
 
         display_type = resolve_primary_role(user)
-        token = create_app_jwt({
-            "user_id": user.id,
-            "email": user.email,
-            "type": display_type,
-            "is_supervisor": user.is_supervisor,
-            "is_admin": user.is_admin,
-            "sub": str(user.id),
-        })
+
+        # Resolve permissions e allowed_modules — mesmo contrato do modo cav4
+        permissions = resolve_permissions([display_type])
+        allowed_modules = get_allowed_modules(permissions)
+
+        # Dados do manager para enriquecimento do perfil
+        manager_data = None
+        if user.manager_id:
+            manager_user = session.get(User, user.manager_id)
+            if manager_user:
+                manager_data = {
+                    "id": manager_user.id,
+                    "name": manager_user.name,
+                    "email": manager_user.email,
+                    "job_title": manager_user.job_title or "",
+                    "department": manager_user.department or "",
+                }
+
+        # Emite tokens via issue_internal_tokens — persiste refresh token no banco
+        # para que POST /auth/refresh funcione corretamente no modo local.
+        tokens = issue_internal_tokens(
+            session=session,
+            user=user,
+            request=request,
+            roles=[display_type],
+            permissions=permissions,
+        )
+
         resp = JSONResponse({
             "message": "Autenticado",
-            "access_token": token,
-            "refresh_token": token,
-            "expires_in": 43200,
+            "access_token": tokens["access_token"],
+            "refresh_token": tokens["refresh_token"],
+            "expires_in": tokens["expires_in"],
             "token_type": "bearer",
             "user_id": user.id,
             "email": user.email,
@@ -471,10 +427,13 @@ class LocalAuthProvider:
             "type": display_type,
             "is_supervisor": user.is_supervisor,
             "is_admin": user.is_admin,
+            "permissions": permissions,
+            "allowed_modules": allowed_modules,
+            "manager": manager_data,
         })
         resp.set_cookie(
             "app_session",
-            token,
+            tokens["access_token"],
             httponly=True,
             secure=not settings.debug,
             samesite="lax",

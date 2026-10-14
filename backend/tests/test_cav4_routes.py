@@ -62,7 +62,7 @@ def test_cav4_token_exchange_success_contract(client, monkeypatch):
     monkeypatch.setattr(
         cav4_routes,
         "validate_cav4_id_token",
-        lambda _id: {
+        lambda _id, expected_nonce=None: {
             "nonce": "nonce-teste",
             "name": "Usuario CAv4",
             "email": "usuario@petrobras.com.br",
@@ -70,16 +70,16 @@ def test_cav4_token_exchange_success_contract(client, monkeypatch):
         },
     )
     monkeypatch.setattr(cav4_routes, "extract_user_login", lambda _: "GFZ3")
-    monkeypatch.setattr(cav4_routes, "get_cav4_roles", lambda login, access_token: ["admin"])
     monkeypatch.setattr(
         cav4_routes,
-        "resolve_access_from_cav4_roles",
-        lambda roles: {
+        "resolve_roles_from_cav4",
+        lambda login, access_token: {
             "authorized": True,
             "role": "admin",
+            "all_roles": ["admin"],
             "is_admin": True,
             "is_supervisor": False,
-            "source": "cav4_roles",
+            "source": "cav4_direct_check",
         },
     )
 

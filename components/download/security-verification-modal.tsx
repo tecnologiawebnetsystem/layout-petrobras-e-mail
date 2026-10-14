@@ -12,7 +12,7 @@ interface SecurityVerificationModalProps {
   onOpenChange: (open: boolean) => void
   documentName: string
   requiresPassword: boolean
-  onVerified: () => void
+  onVerified: (password?: string) => Promise<void>
 }
 
 export function SecurityVerificationModal({
@@ -30,20 +30,15 @@ export function SecurityVerificationModal({
     setVerifying(true)
     setError("")
 
-    // Simulate verification
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-
-    // Mock password check (in production, this would be an API call)
-    if (requiresPassword && password !== "demo123") {
-      setError("Senha incorreta. Tente novamente.")
+    try {
+      await onVerified(requiresPassword ? password : undefined)
+      onOpenChange(false)
+      setPassword("")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao verificar. Tente novamente.")
+    } finally {
       setVerifying(false)
-      return
     }
-
-    setVerifying(false)
-    onVerified()
-    onOpenChange(false)
-    setPassword("")
   }
 
   return (

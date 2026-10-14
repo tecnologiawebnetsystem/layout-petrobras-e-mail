@@ -452,7 +452,7 @@ function AdminContent() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
-      <AppHeader subtitle="Solução de Compartilhamento de Arquivos Confidenciais" />
+      <AppHeader subtitle="Solução de Compartilhamento de Arquivos Corporativos" />
       <main className="container mx-auto px-4 py-6 max-w-7xl">
         <BreadcrumbNav
           dashboardLink="/admin"
@@ -1490,7 +1490,10 @@ function AdminContent() {
 
 export default function AdminPage() {
   return (
-    <ProtectedRoute allowedUserTypes={["admin"]}>
+    <ProtectedRoute
+      allowedUserTypes={["admin"]}
+      requiredPermissions={["audit:read"]}
+    >
       <AdminContent />
     </ProtectedRoute>
   );

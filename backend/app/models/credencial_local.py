@@ -1,7 +1,7 @@
 from sqlmodel import SQLModel, Field
 from datetime import datetime, UTC
 from typing import Optional
-import hashlib
+from app.utils.crypto import hash_password_with_salt
 import secrets
 
 
@@ -19,8 +19,7 @@ class CredentialLocal(SQLModel, table=True):
 
     def _hash_password(self, password: str, salt: str) -> str:
         """Gera hash da senha com salt usando SHA-256."""
-        salted = f"{salt}{password}".encode('utf-8')
-        return hashlib.sha256(salted).hexdigest()
+        return hash_password_with_salt(password, salt)
 
     def set_password(self, password: str) -> None:
         """Define uma nova senha."""

@@ -5,15 +5,16 @@
  * Este modulo expoe helpers para verificar permissoes de forma granular
  * no frontend, eliminando a dependencia exclusiva de `userType`.
  *
- * Permissoes disponiveis (conforme mapeamento_rbac_cav4.md):
- *   audit:read, dashboard:read, emails:read
- *   file:download, file:upload
- *   notifications:read, report:read
- *   shares:approve, shares:cancel, shares:create, shares:delete,
- *   shares:read, shares:reject, shares:resend
+ * Permissoes em uso no sistema (com guard real em rota ou componente):
  *
- * O valor especial "*" indica acesso total (perfil Auditor/admin).
- */
+ *   CD_PAPEL_AUDITOR    → audit:read
+ *   CD_PAPEL_SUPERVISOR → shares:read, shares:create, shares:cancel, shares:delete,
+ *                          shares:resend, shares:approve, shares:reject,
+ *                          shares:extend, shares:file:delete, shares:download,
+ *                          file:upload, file:download, report:read
+ *   CD_PAPEL_USUARIO    → shares:read, shares:create, shares:cancel,
+ *                          shares:delete, shares:resend, file:upload
+*/
 
 import { useAuthStore } from "@/lib/stores/auth-store"
 
@@ -21,25 +22,23 @@ import { useAuthStore } from "@/lib/stores/auth-store"
 
 export type Permission =
   | "audit:read"
-  | "dashboard:read"
-  | "emails:read"
   | "file:download"
   | "file:upload"
-  | "notifications:read"
   | "report:read"
   | "shares:approve"
   | "shares:cancel"
   | "shares:create"
   | "shares:delete"
+  | "shares:download"
+  | "shares:extend"
+  | "shares:file:delete"
   | "shares:read"
   | "shares:reject"
   | "shares:resend"
-  | "*"
 
 export type Module =
   | "upload"
   | "compartilhamentos"
-  | "historico"
   | "supervisor"
   | "logs"
   | "auditoria"

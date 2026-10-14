@@ -253,7 +253,7 @@ class TestDeactivateSupervisorIfNoPending:
         result = deactivate_supervisor_if_no_pending(session, sup)
         assert result is True
 
-    def test_remove_papel_supervisor_quando_desativar(self, session, monkeypatch):
+    def test_desativa_supervisor_quando_sem_pendencias(self, session):
         sup = _make_user(
             session,
             "sup5@p.com",
@@ -261,38 +261,21 @@ class TestDeactivateSupervisorIfNoPending:
             login_cav4="SUP5",
             employee_id="SUP5",
         )
-        captured: dict[str, str | None] = {}
-
-        def _fake_remove_role(login: str, role_code: str, user_access_token: str | None = None):
-            captured["login"] = login
-            captured["role_code"] = role_code
-            captured["token"] = user_access_token
-            return True, "service_token"
-
-        monkeypatch.setattr(
-            "app.services.token_service.remove_role_from_user_with_fallback",
-            _fake_remove_role,
-        )
-
         result = deactivate_supervisor_if_no_pending(session, sup)
 
         assert result is True
-        assert captured["login"] == "SUP5"
-        assert captured["role_code"] == "CD_PAPEL_SUPERVISOR"
+        session.refresh(sup)
+        assert sup.status is False
+        assert sup.is_supervisor is False
 
-    def test_nao_remove_papel_supervisor_quando_flag_desligada(self, session, monkeypatch):
+    def test_desativa_supervisor_quando_flag_remove_cav4_desligada(self, session):
         sup = _make_user(session, "sup6@p.com", is_supervisor=True, login_cav4="SUP6")
-
-        def _fail_if_called(*args, **kwargs):
-            raise AssertionError("Nao deveria tentar remover papel CAV4 no job")
-
-        monkeypatch.setattr(
-            "app.services.token_service.remove_role_from_user_with_fallback",
-            _fail_if_called,
-        )
 
         result = deactivate_supervisor_if_no_pending(session, sup, remove_cav4_role=False)
         assert result is True
+        session.refresh(sup)
+        assert sup.status is False
+        assert sup.is_supervisor is False
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -351,42 +334,24 @@ class TestDeactivateInternalIfAllSharesDone:
         result = deactivate_internal_if_all_shares_done(session, user)
         assert result is True
 
-    def test_remove_papel_usuario_quando_desativar(self, session, monkeypatch):
+    def test_desativa_usuario_quando_todos_shares_concluidos(self, session):
         user = _make_user(session, "upload@p.com", login_cav4="UP1", employee_id="UP1")
         _make_share(session, user, "ext@example.com", status=ShareStatus.COMPLETED)
-        captured: dict[str, str | None] = {}
-
-        def _fake_remove_role(login: str, role_code: str, user_access_token: str | None = None):
-            captured["login"] = login
-            captured["role_code"] = role_code
-            captured["token"] = user_access_token
-            return True, "service_token"
-
-        monkeypatch.setattr(
-            "app.services.token_service.remove_role_from_user_with_fallback",
-            _fake_remove_role,
-        )
 
         result = deactivate_internal_if_all_shares_done(session, user)
 
         assert result is True
-        assert captured["login"] == "UP1"
-        assert captured["role_code"] == "CD_PAPEL_USUARIO"
+        session.refresh(user)
+        assert user.status is False
 
-    def test_nao_remove_papel_usuario_quando_flag_desligada(self, session, monkeypatch):
+    def test_desativa_usuario_quando_flag_remove_cav4_desligada(self, session):
         user = _make_user(session, "upload2@p.com", login_cav4="UP2")
         _make_share(session, user, "ext@example.com", status=ShareStatus.COMPLETED)
 
-        def _fail_if_called(*args, **kwargs):
-            raise AssertionError("Nao deveria tentar remover papel CAV4 no job")
-
-        monkeypatch.setattr(
-            "app.services.token_service.remove_role_from_user_with_fallback",
-            _fail_if_called,
-        )
-
         result = deactivate_internal_if_all_shares_done(session, user, remove_cav4_role=False)
         assert result is True
+        session.refresh(user)
+        assert user.status is False
 
 
 # ─────────────────────────────────────────────────────────────────────────────

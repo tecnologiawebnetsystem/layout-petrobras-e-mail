@@ -193,6 +193,7 @@ export async function handleProxyResponse(
 function _isNetworkError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const msg = error.message.toLowerCase();
+  // Inclui "unknown scheme" para capturar BACKEND_URL sem protocolo
   return [
     "econnrefused",
     "enotfound",
@@ -204,6 +205,7 @@ function _isNetworkError(error: unknown): boolean {
     "network error",
     "failed to fetch",
     "socket hang up",
+    "unknown scheme",
   ].some((code) => msg.includes(code));
 }
 
@@ -212,7 +214,19 @@ function _isNetworkError(error: unknown): boolean {
  * Detecta erros de rede para orientar o usuário sobre VPN/rede corporativa.
  */
 export function serverError(tag: string, error: unknown): NextResponse {
-  console.error(`[API] ${tag}:`, error);
+  // ── Log detalhado para diagnóstico no CloudWatch ──────────────────────────
+  const cause =
+    error instanceof Error ? (error.cause as Record<string, unknown> | undefined) : undefined;
+  console.error(`[API] ${tag}: [${error instanceof Error ? error.constructor.name : typeof error}]`, {
+    message: error instanceof Error ? error.message : String(error),
+    code: cause?.["code"],
+    syscall: cause?.["syscall"],
+    hostname: cause?.["hostname"],
+    address: cause?.["address"],
+    port: cause?.["port"],
+    errno: cause?.["errno"],
+    stack: error instanceof Error ? error.stack?.split("\n").slice(0, 4).join(" | ") : undefined,
+  });
 
   if (_isNetworkError(error)) {
     return NextResponse.json(

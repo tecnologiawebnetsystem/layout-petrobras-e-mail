@@ -39,9 +39,9 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
  
 # Config — lê via Settings (que já absorveu Parameter Store / .env)
-from app.core.config import settings as _settings
-AWS_REGION: str = _settings.aws_region or os.getenv("AWS_REGION", "sa-east-1")
-S3_BUCKET: str  = _settings.aws_s3_bucket or os.getenv("AWS_S3_BUCKET", "s3-a12022-dsv-a12022-s3-119392112451-sa-east-1")
+from app.core.config import settings
+AWS_REGION: str = settings.aws_region or os.getenv("AWS_REGION", "sa-east-1")
+S3_BUCKET: str  = settings.aws_s3_bucket or os.getenv("AWS_S3_BUCKET", "s3-a12022-dsv-a12022-s3-119392112451-sa-east-1")
  
 def get_s3_client() -> BaseClient:
     """Retorna o client S3 usando a cadeia de credenciais padrão do boto3.
@@ -227,14 +227,39 @@ def generate_presigned_put(
         expires_in=expires_in,
     )
 
-def generate_presigned_get(key: str, expires_in: int = 300):
-    url = get_s3_client().generate_presigned_url(
-        ClientMethod="get_object",
+
+def generate_presigned_upload(key: str, expires_in: int = 3600) -> str:
+    """URL pré-assinada para PUT. Retorna URL mock em dev local (storage_provider != aws)."""
+    if settings.storage_provider != "aws":
+        return f"http://localhost:{settings.app_port}/mock/upload/{key}?expires_in={expires_in}"
+    return get_s3_client().generate_presigned_url(
+        ClientMethod="put_object",
         Params={"Bucket": S3_BUCKET, "Key": key},
-        ExpiresIn=expires_in
+        ExpiresIn=expires_in,
     )
-    return url
- 
+
+
+def generate_presigned_download(
+    key: str,
+    expires_in: int = 300,
+    filename: str | None = None,
+) -> str:
+    """URL pré-assinada para GET. Suporta Content-Disposition via `filename`.
+    Retorna URL mock em dev local (storage_provider != aws)."""
+    if settings.storage_provider != "aws":
+        params = urllib.parse.urlencode({"filename": filename or ""})
+        encoded_key = urllib.parse.quote(key, safe="")
+        return f"http://localhost:{settings.app_port}/mock/download/{encoded_key}?{params}"
+    s3_params: Dict[str, Any] = {"Bucket": S3_BUCKET, "Key": key}
+    if filename:
+        s3_params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
+    return get_s3_client().generate_presigned_url(
+        "get_object",
+        Params=s3_params,
+        ExpiresIn=expires_in,
+    )
+
+
 # Fetch / streaming helpers
 def get_s3_object_stream(*, key: str) -> Tuple[Any, Dict[str, Any]]:
     """

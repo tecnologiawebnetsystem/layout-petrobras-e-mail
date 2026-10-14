@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import logging
 import secrets
 import ssl
 import unicodedata
@@ -13,12 +14,9 @@ import jwt
 from fastapi import HTTPException
 
 from app.core.config import settings
+from app.services.cav4_client import Cav4ClientError, cav4_client
 
-_CAV4_CODE_TO_ROLE: dict[str, str] = {
-    "cd_papel_auditor":    "auditor",
-    "cd_papel_supervisor": "supervisor",
-    "cd_papel_usuario":    "internal",
-}
+logger = logging.getLogger(__name__)
 
 _OIDC_CACHE: dict[str, Any] = {}
 _JWKS_CLIENT: jwt.PyJWKClient | None = None
@@ -69,12 +67,14 @@ def _require_env(name: str, value: str | None) -> str:
     """Garante configuracao obrigatoria; falha com erro 500 explicito."""
     if value:
         return value
-    raise HTTPException(status_code=500, detail=f"Configuracao ausente: {name}")
+    raise HTTPException(
+        status_code=500, detail=f"Configuracao ausente: {name}")
 
 
 def get_oidc_config() -> dict[str, Any]:
     """Busca (e cacheia em memoria) o documento discovery do OIDC."""
-    discovery_url = _require_env("OIDC_DISCOVERY_URL", settings.oidc_discovery_url)
+    discovery_url = _require_env(
+        "OIDC_DISCOVERY_URL", settings.oidc_discovery_url)
 
     cached = _OIDC_CACHE.get("cfg")
     if cached:
@@ -98,11 +98,12 @@ def get_authorization_url(state: str, nonce: str, code_challenge: str) -> str:
     cfg = get_oidc_config()
     auth_ep = cfg.get("authorization_endpoint")
     if not auth_ep:
-        raise HTTPException(status_code=500, detail="OIDC sem authorization_endpoint")
+        raise HTTPException(
+            status_code=500, detail="OIDC sem authorization_endpoint")
 
     client_id = _require_env("CA_CLIENT_ID", settings.ca_client_id)
     redirect_uri = _require_env("CA_REDIRECT_URI", settings.ca_redirect_uri)
-    scopes = settings.ca_scopes or "openid profile"
+    scopes = settings.ca_scopes or "openid"
 
     return (
         f"{auth_ep}?client_id={quote(client_id, safe='')}"
@@ -148,41 +149,6 @@ def exchange_code_for_tokens(code: str, code_verifier: str) -> dict[str, Any]:
     return resp.json()
 
 
-def get_client_credentials_token() -> str | None:
-    """Obtém access_token técnico via client_credentials para operações administrativas no CAv4.
-
-    Retorna None quando não for possível obter token técnico. Não lança exceção para permitir fallback gracioso.
-    """
-    try:
-        cfg = get_oidc_config()
-        token_ep = cfg.get("token_endpoint")
-        if not token_ep:
-            return None
-
-        client_id = settings.ca_client_id
-        client_secret = settings.ca_client_secret
-        if not client_id or not client_secret:
-            return None
-
-        scopes = settings.ca_scopes or "openid profile"
-        payload = {
-            "grant_type": "client_credentials",
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "scope": scopes,
-        }
-
-        with httpx.Client(timeout=20.0, verify=_get_ssl_verify()) as client:
-            resp = client.post(token_ep, data=payload)
-
-        if resp.status_code >= 400:
-            return None
-
-        return resp.json().get("access_token")
-    except Exception:
-        return None
-
-
 def _get_jwks_client() -> jwt.PyJWKClient:
     """Inicializa cliente JWKS com cache para validacao de assinatura dos JWTs."""
     global _JWKS_CLIENT
@@ -198,8 +164,15 @@ def _get_jwks_client() -> jwt.PyJWKClient:
     return _JWKS_CLIENT
 
 
-def validate_cav4_id_token(id_token: str) -> dict[str, Any]:
-    """Valida id_token CAv4 (assinatura, issuer, audience e expiracao)."""
+def validate_cav4_id_token(id_token: str, expected_nonce: str | None = None) -> dict[str, Any]:
+    """Valida id_token CAv4 (assinatura, issuer, audience, expiracao e nonce).
+
+    Args:
+        id_token: JWT recebido do endpoint token do CAv4.
+        expected_nonce: Se fornecido, verifica que o nonce das claims coincide
+            com o valor original gerado em get_authorization_url().
+            Previne ataques de replay de token (INVESTIGACAO_CAV4_DMZ.md §3.4).
+    """
     cfg = get_oidc_config()
     issuer = cfg.get("issuer")
     if not issuer:
@@ -210,10 +183,11 @@ def validate_cav4_id_token(id_token: str) -> dict[str, Any]:
     try:
         signing_key = _get_jwks_client().get_signing_key_from_jwt(id_token)
     except Exception as exc:
-        raise HTTPException(status_code=401, detail=f"Falha ao obter chave JWKS: {exc}")
+        raise HTTPException(
+            status_code=401, detail=f"Falha ao obter chave JWKS: {exc}")
 
     try:
-        return jwt.decode(
+        claims = jwt.decode(
             id_token,
             signing_key.key,
             algorithms=["RS256"],
@@ -224,11 +198,30 @@ def validate_cav4_id_token(id_token: str) -> dict[str, Any]:
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="id_token CAv4 expirado")
     except jwt.InvalidAudienceError:
-        raise HTTPException(status_code=401, detail="id_token CAv4 com audience invalida")
+        raise HTTPException(
+            status_code=401, detail="id_token CAv4 com audience invalida")
     except jwt.InvalidIssuerError:
-        raise HTTPException(status_code=401, detail="id_token CAv4 com issuer invalido")
+        raise HTTPException(
+            status_code=401, detail="id_token CAv4 com issuer invalido")
     except Exception as exc:
-        raise HTTPException(status_code=401, detail=f"id_token CAv4 invalido: {exc}")
+        raise HTTPException(
+            status_code=401, detail=f"id_token CAv4 invalido: {exc}")
+
+    # Valida nonce para prevenir replay attacks (§3.4 da investigacao DMZ)
+    if expected_nonce:
+        token_nonce = claims.get("nonce") or ""
+        if token_nonce != expected_nonce:
+            logger.warning(
+                "validate_cav4_id_token: nonce invalido esperado=%s recebido=%s",
+                expected_nonce[:8] + "...",
+                token_nonce[:8] + "..." if token_nonce else "(ausente)",
+            )
+            raise HTTPException(
+                status_code=401,
+                detail="id_token com nonce invalido",
+            )
+
+    return claims
 
 
 def extract_user_login(claims: dict[str, Any]) -> str | None:
@@ -244,91 +237,6 @@ def extract_user_login(claims: dict[str, Any]) -> str | None:
             return str(value).split("@")[0]
 
     return None
-
-
-def _normalize_role_name(value: Any) -> str:
-    """Normaliza nome de role para comparação estável (case/acento/espaço)."""
-    text = str(value or "").strip().lower()
-    text = unicodedata.normalize("NFKD", text)
-    text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    return " ".join(text.split())
-
-
-def _extract_role_names(raw_roles: Any) -> list[str]:
-    """Extrai nomes de roles do payload CAv4, preservando o case original."""
-    if not raw_roles:
-        return []
-
-    # Payload comum: {"value": [...]} ou {"roles": [...]} ou {"items": [...]}.
-    # CAv4 pode responder em formato paginado com {"content": [...]}.
-    if isinstance(raw_roles, dict):
-        for key in ("value", "roles", "items", "data", "content"):
-            nested = raw_roles.get(key)
-            if nested is not None:
-                return _extract_role_names(nested)
-
-    if isinstance(raw_roles, list):
-        result: list[str] = []
-        for item in raw_roles:
-            if isinstance(item, dict):
-                name = (
-                    item.get("code")
-                    or item.get("name")
-                    or item.get("nome")
-                    or item.get("role")
-                    or item.get("description")
-                    or item.get("descricao")
-                    or item.get("id")
-                )
-                if name:
-                    result.append(str(name).strip())
-            else:
-                result.append(str(item).strip())
-        return [r for r in result if r]
-
-    return [str(raw_roles).strip()]
-
-
-def get_cav4_roles(login: str, access_token: str) -> list[str]:
-    """Consulta roles corporativos do usuario no CAv4 Admin API."""
-    base_url = _require_env("CA_API_BASE_URL", settings.ca_api_base_url).rstrip("/")
-    encoded_login = quote(login, safe="")
-    url = f"{base_url}/api/admin/users/{encoded_login}/roles"
-
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "Accept": "application/json",
-    }
-
-    with httpx.Client(timeout=15.0, verify=_get_ssl_verify()) as client:
-        resp = client.get(url, headers=headers)
-
-    if resp.status_code == 404:
-        return []
-
-    if resp.status_code >= 400:
-        raise HTTPException(
-            status_code=403 if resp.status_code in (401, 403) else 502,
-            detail=f"Falha ao consultar roles no CAv4: {resp.status_code}",
-        )
-        
-    import logging
-
-    logging.getLogger(__name__).info(
-        "CAV4_ROLES_RAW: %s",
-        resp.json()
-    )
-
-    roles = _extract_role_names(resp.json())
-
-    logging.getLogger(__name__).info(
-        "CAV4_ROLES_EXTRAIDAS: %s",
-        roles
-    )
-
-    return roles
-
-    return _extract_role_names(resp.json())
 
 
 def get_cav4_user_details(login: str, access_token: str) -> dict[str, Any]:
@@ -381,8 +289,7 @@ def get_cav4_user_details(login: str, access_token: str) -> dict[str, Any]:
             return empty
 
         if resp.status_code >= 400:
-            import logging as _logging
-            _logging.getLogger(__name__).warning(
+            logger.warning(
                 "get_cav4_user_details: HTTP %s para login=%s", resp.status_code, login
             )
             return empty
@@ -390,8 +297,7 @@ def get_cav4_user_details(login: str, access_token: str) -> dict[str, Any]:
         data = resp.json()
 
     except Exception as exc:
-        import logging as _logging
-        _logging.getLogger(__name__).warning(
+        logger.warning(
             "get_cav4_user_details: excecao para login=%s: %s", login, exc
         )
         return empty
@@ -431,7 +337,8 @@ def get_cav4_user_details(login: str, access_token: str) -> dict[str, Any]:
         or _str_val(data.get("funcao"))
     )
     empty["department"] = (
-        _str_val(data.get("lotacao"), preferred_keys=("acronym", "name", "nome", "description"))
+        _str_val(data.get("lotacao"), preferred_keys=(
+            "acronym", "name", "nome", "description"))
         or _str_val(data.get("department"))
         or _str_val(data.get("departamento"))
         or _str_val(data.get("orgao"))
@@ -446,9 +353,11 @@ def get_cav4_user_details(login: str, access_token: str) -> dict[str, Any]:
     )
 
     # Gestor — o CAv4 retorna um objeto com login/matrícula/nome ou apenas string de matrícula
-    gestor_raw = data.get("gerente") or data.get("manager") or data.get("gestorImediato") or {}
+    gestor_raw = data.get("gerente") or data.get(
+        "manager") or data.get("gestorImediato") or {}
     if isinstance(gestor_raw, dict):
-        empty["manager_login"] = _str_val(gestor_raw.get("login") or gestor_raw.get("matricula"))
+        empty["manager_login"] = _str_val(
+            gestor_raw.get("login") or gestor_raw.get("matricula"))
         empty["manager_name"] = (
             _str_val(gestor_raw.get("nome"))
             or _str_val(gestor_raw.get("name"))
@@ -465,342 +374,117 @@ def get_cav4_user_details(login: str, access_token: str) -> dict[str, Any]:
     return empty
 
 
-def resolve_access_from_cav4_roles(roles: list[str]) -> dict[str, Any]:
-    """Mapeia roles CAv4 para perfil interno da aplicacao."""
-    import logging
+def resolve_roles_from_cav4(login: str, access_token: str) -> dict[str, Any]:
+    """
+    Resolve os papéis do usuário consultando diretamente o endpoint
+    GET /api/users/{login}/roles/{roleCode} para cada papel relevante.
 
-    logging.getLogger(__name__).info(
-        "RESOLVE_ACCESS_ROLES: %s",
-        roles
+    O CAv4 resolve internamente se o papel veio de grupo corporativo ou
+    atribuição direta — a aplicação não precisa saber a origem.
+
+    Papéis verificados (em ordem de prioridade):
+      CD_PAPEL_AUDITOR    → "admin"
+      CD_PAPEL_SUPERVISOR → "supervisor"
+      CD_PAPEL_USUARIO    → "internal"
+
+    Retorna dict compatível com resolve_access_from_cav4_roles():
+      {
+        "authorized": bool,
+        "role": str | None,      — papel principal (admin > supervisor > internal)
+        "all_roles": list[str],  — todos os papéis encontrados (acumulativo)
+        "is_admin": bool,
+        "is_supervisor": bool,
+        "source": str,
+      }
+    """
+    # Mapeamento: lista de códigos CAv4 → papel interno
+    # Usa as mesmas listas já configuradas no .env (cav4_*_role_names),
+    # eliminando variáveis redundantes. Cada lista pode ter múltiplos códigos;
+    # basta um deles retornar true para o papel ser concedido.
+    role_checks: list[tuple[list[str], str]] = [
+        (settings.cav4_admin_role_names,      "admin"),
+        (settings.cav4_supervisor_role_names, "supervisor"),
+        (settings.cav4_internal_role_names,   "internal"),
+    ]
+
+    all_roles: list[str] = []
+    errors: list[str] = []
+
+    for role_codes, internal_role in role_checks:
+        role_granted = False
+        for role_code in role_codes:
+            if role_granted:
+                break
+            try:
+                has_role = cav4_client.check_user_has_role(
+                    token=access_token,
+                    user_login=login,
+                    role_code=role_code,
+                )
+                logger.info(
+                    "CAV4_ROLE_CHECK login=%s role_code=%s result=%s",
+                    login, role_code, has_role,
+                )
+                if has_role:
+                    role_granted = True
+            except Cav4ClientError as exc:
+                logger.warning(
+                    "CAV4_ROLE_CHECK_FAILED login=%s role_code=%s erro=%s",
+                    login, role_code, exc,
+                )
+                errors.append(role_code)
+
+        if role_granted:
+            all_roles.append(internal_role)
+
+    if not all_roles and errors:
+        # Todas as chamadas falharam por infra — não é 403, é indisponibilidade
+        logger.error(
+            "CAV4_ROLE_CHECK: todas as verificacoes falharam login=%s erros=%s",
+            login, errors,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Serviço de autorização CAv4 indisponível. Tente novamente em instantes.",
+        )
+
+    if not all_roles:
+        logger.info("CAV4_ROLE_CHECK: nenhum papel encontrado login=%s", login)
+        return {
+            "authorized": False,
+            "role": None,
+            "all_roles": [],
+            "is_admin": False,
+            "is_supervisor": False,
+            "source": "cav4_direct_check",
+        }
+
+    # Papel principal segue prioridade: admin > supervisor > internal
+    priority = ["admin", "supervisor", "internal"]
+    primary_role = next((r for r in priority if r in all_roles), all_roles[0])
+
+    logger.info(
+        "CAV4_ROLE_CHECK: login=%s all_roles=%s role_principal=%s",
+        login, all_roles, primary_role,
     )
 
-    role_set = set(_normalize_role_name(r) for r in roles)
-
-    # ── 1. Mapeamento direto por código CAV4 (prioridade máxima) ─────────────
-    priority_order = ["auditor", "supervisor", "internal"]
-    mapped_roles: list[str] = []
-    for normalized in role_set:
-        mapped = _CAV4_CODE_TO_ROLE.get(normalized)
-        if mapped:
-            frontend = "admin" if mapped == "auditor" else mapped
-            if frontend not in mapped_roles:
-                mapped_roles.append(frontend)
-
-    for target_role in priority_order:
-        for normalized in role_set:
-            if _CAV4_CODE_TO_ROLE.get(normalized) == target_role:       
-                is_admin      = target_role in ("auditor", "admin")
-                is_supervisor = target_role == "supervisor"
-                logging.getLogger(__name__).info("ROLE_RESOLVIDA: %s", target_role)
-                frontend_role = "admin" if target_role == "auditor" else target_role
-
-                return {                    
-                    "authorized": True,
-                    "role": frontend_role,
-                    "all_roles": mapped_roles or [frontend_role],
-                    "cav4_role": target_role,
-                    "is_admin": is_admin,
-                    "is_supervisor": is_supervisor,
-                    "source": "cav4_direct_code",
-                }
-
-    # ── 2. Fallback: comparação por settings ─────────────────────────────────
-    admin_names      = set(_normalize_role_name(r) for r in settings.cav4_admin_role_names)
-    supervisor_names = set(_normalize_role_name(r) for r in settings.cav4_supervisor_role_names)
-    internal_names   = set(_normalize_role_name(r) for r in settings.cav4_internal_role_names)
-
-    fallback_roles: list[str] = []
-    if role_set & admin_names:
-        fallback_roles.append("admin")
-    if role_set & supervisor_names:
-        fallback_roles.append("supervisor")
-    if role_set & internal_names:
-        fallback_roles.append("internal")
-
-    if role_set & admin_names:
-        logging.getLogger(__name__).info("ROLE_RESOLVIDA: admin (settings fallback)")
-        return {"authorized": True, "role": "admin", "all_roles": fallback_roles or ["admin"],
-                "is_admin": True, "is_supervisor": False, "source": "cav4_roles"}
-    if role_set & supervisor_names:
-        logging.getLogger(__name__).info("ROLE_RESOLVIDA: supervisor (settings fallback)")
-        return {"authorized": True, "role": "supervisor", "all_roles": fallback_roles or ["supervisor"],
-                "is_admin": False, "is_supervisor": True, "source": "cav4_roles"}
-    if role_set & internal_names:
-        logging.getLogger(__name__).info("ROLE_RESOLVIDA: internal (settings fallback)")
-        return {"authorized": True, "role": "internal", "all_roles": fallback_roles or ["internal"],
-                "is_admin": False, "is_supervisor": False, "source": "cav4_roles"}
-
-    return {"authorized": False, "role": None, "all_roles": [],
-            "is_admin": False, "is_supervisor": False, "source": "cav4_roles"}
-
-
-def add_role_to_user(login: str, role_code: str, access_token: str) -> bool:
-    """
-    Adiciona um papel (role) ao usuário no CAv4 Admin API.
-    
-    POST /api/admin/users/{userLogin}/roles/{roleCode}
-    
-    Args:
-        login: matrícula/login do usuário (onPremisesSamAccountName)
-        role_code: código do papel (ex: "CD_PAPEL_SUPERVISOR")
-        access_token: token de acesso CAv4 com permissões de admin
-    
-    Returns:
-        True se papel foi atribuído com sucesso, False caso já existisse
-        Lança HTTPException em caso de erro de autenticação/autorização
-    """
-    import logging as _logging
-    _log = _logging.getLogger(__name__)
-    
-    if not login or not role_code:
-        _log.warning("add_role_to_user: login ou role_code vazios")
-        return False
-    
-    base_url = settings.ca_api_base_url
-    if not base_url:
-        _log.warning("add_role_to_user: CA_API_BASE_URL nao configurada")
-        return False
-    
-    base_url = base_url.rstrip("/")
-    encoded_login = quote(login, safe="")
-    encoded_role = quote(role_code, safe="")
-    url = f"{base_url}/api/admin/users/{encoded_login}/roles/{encoded_role}"
-    
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "Accept": "application/json",
+    return {
+        "authorized": True,
+        "role": primary_role,
+        "all_roles": all_roles,
+        "is_admin": "admin" in all_roles,
+        "is_supervisor": "supervisor" in all_roles,
+        "source": "cav4_direct_check",
     }
-    
-    try:
-        with httpx.Client(timeout=15.0, verify=_get_ssl_verify()) as client:
-            # Endpoint não exige body; enviar {} pode causar 422 em alguns gateways.
-            resp = client.post(url, headers=headers)
-        
-        if resp.status_code in (200, 201, 204):
-            _log.info(
-                "add_role_to_user: papel %s atribuido ao usuario %s com sucesso",
-                role_code, login
-            )
-            return True
-        
-        if resp.status_code == 409:
-            # Conflito — papel já atribuído
-            _log.info(
-                "add_role_to_user: papel %s ja atribuido ao usuario %s",
-                role_code, login
-            )
-            return False
-        
-        if resp.status_code == 404:
-            _log.error(
-                "add_role_to_user: usuario %s ou papel %s nao encontrado no CAv4",
-                login, role_code
-            )
-            raise HTTPException(
-                status_code=404,
-                detail=f"Usuário ou papel não encontrado no CAv4: {login}/{role_code}"
-            )
-        
-        if resp.status_code in (401, 403):
-            _log.error(
-                "add_role_to_user: acesso negado ao atribuir papel %s ao usuario %s (HTTP %s)",
-                role_code, login, resp.status_code
-            )
-            raise HTTPException(
-                status_code=403,
-                detail=f"Sem permissão para atribuir papéis no CAv4"
-            )
-        
-        _log.error(
-            "add_role_to_user: falha HTTP %s ao atribuir papel %s ao usuario %s (response=%s)",
-            resp.status_code, role_code, login, resp.text[:300]
-        )
-        raise HTTPException(
-            status_code=resp.status_code,
-            detail=f"Falha ao atribuir papel no CAv4: {resp.status_code}"
-        )
-    
-    except HTTPException:
-        raise
-    except httpx.TimeoutException:
-        _log.error("add_role_to_user: timeout ao conectar ao CAv4 (login=%s, role=%s)", login, role_code)
-        raise HTTPException(
-            status_code=502,
-            detail="Timeout ao conectar ao CAv4"
-        )
-    except httpx.RequestError as exc:
-        _log.error("add_role_to_user: erro de conexao com CAv4: %s", exc)
-        raise HTTPException(
-            status_code=502,
-            detail=f"Erro ao conectar ao CAv4: {exc}"
-        )
-    except Exception as exc:
-        _log.error("add_role_to_user: excecao nao esperada: %s", exc)
-        raise HTTPException(
-            status_code=502,
-            detail=f"Erro inesperado ao atribuir papel no CAv4"
-        )
 
+def clear_oidc_cache() -> None:
+    """Invalida cache OIDC e JWKS em memória.
 
-def add_role_to_user_with_fallback(login: str, role_code: str, user_access_token: str) -> tuple[bool, str]:
-    """Tenta atribuir papel com token do usuário e fallback para token técnico.
-
-    Retorna:
-      (True, "user_token") quando sucesso com token do usuário
-        (True, "user_token_already_assigned") quando papel já estava atribuído
-      (True, "service_token") quando sucesso via fallback técnico
-        (True, "service_token_already_assigned") quando papel já estava atribuído no fallback
-      (False, motivo) quando não foi possível atribuir
+    Chamar ao detectar troca de ambiente (ex: rotação de variáveis sem restart).
+    Após a chamada, a próxima requisição buscará o discovery e JWKS novamente.
     """
-    try:
-          assigned = add_role_to_user(login=login, role_code=role_code, access_token=user_access_token)
-          return True, "user_token" if assigned else "user_token_already_assigned"
-    except HTTPException as exc:
-          # 422 também pode ser contexto/perfil do token do usuário (área/escopo),
-          # então tentamos token técnico antes de desistir.
-          if exc.status_code not in (401, 403, 422):
-            return False, f"user_token_http_{exc.status_code}"
-    except Exception:
-        return False, "user_token_exception"
+    global _JWKS_CLIENT
+    _OIDC_CACHE.clear()
+    _JWKS_CLIENT = None
+    logger.info("Cache OIDC/JWKS invalidado via clear_oidc_cache()")
 
-    service_token = get_client_credentials_token()
-    if not service_token:
-        return False, "service_token_unavailable"
-
-    try:
-        assigned = add_role_to_user(login=login, role_code=role_code, access_token=service_token)
-        return True, "service_token" if assigned else "service_token_already_assigned"
-    except HTTPException as exc:
-        return False, f"service_token_http_{exc.status_code}"
-    except Exception:
-        return False, "service_token_exception"
-
-
-def remove_role_from_user(login: str, role_code: str, access_token: str) -> bool:
-    """
-    Remove um papel (role) do usuário no CAv4 Admin API.
-    
-    DELETE /api/admin/users/{userLogin}/roles/{roleCode}
-    
-    Args:
-        login: matrícula/login do usuário (onPremicesSamAccountName)
-        role_code: código do papel (ex: "CD_PAPEL_SUPERVISOR")
-        access_token: token de acesso CAv4 com permissões de admin
-    
-    Returns:
-        True se papel foi removido com sucesso, False caso não existisse
-        Lança HTTPException em caso de erro de autenticação/autorização
-    """
-    import logging as _logging
-    _log = _logging.getLogger(__name__)
-    
-    if not login or not role_code:
-        _log.warning("remove_role_from_user: login ou role_code vazios")
-        return False
-    
-    base_url = settings.ca_api_base_url
-    if not base_url:
-        _log.warning("remove_role_from_user: CA_API_BASE_URL nao configurada")
-        return False
-    
-    base_url = base_url.rstrip("/")
-    encoded_login = quote(login, safe="")
-    encoded_role = quote(role_code, safe="")
-    url = f"{base_url}/api/admin/users/{encoded_login}/roles/{encoded_role}"
-    
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "Accept": "application/json",
-    }
-    
-    try:
-        with httpx.Client(timeout=15.0, verify=_get_ssl_verify()) as client:
-            resp = client.delete(url, headers=headers)
-        
-        if resp.status_code in (200, 201, 204):
-            _log.info(
-                "remove_role_from_user: papel %s removido do usuario %s com sucesso",
-                role_code, login
-            )
-            return True
-        
-        if resp.status_code == 404:
-            # Papel ou usuário não encontrado (pode significar papel não atribuído)
-            _log.info(
-                "remove_role_from_user: usuario %s ou papel %s nao encontrado no CAv4",
-                login, role_code
-            )
-            return False
-        
-        if resp.status_code in (401, 403):
-            _log.error(
-                "remove_role_from_user: acesso negado ao remover papel %s do usuario %s (HTTP %s)",
-                role_code, login, resp.status_code
-            )
-            raise HTTPException(
-                status_code=403,
-                detail=f"Sem permissão para remover papéis no CAv4"
-            )
-        
-        _log.error(
-            "remove_role_from_user: falha HTTP %s ao remover papel %s do usuario %s",
-            resp.status_code, role_code, login
-        )
-        raise HTTPException(
-            status_code=502,
-            detail=f"Falha ao remover papel no CAv4: {resp.status_code}"
-        )
-    
-    except HTTPException:
-        raise
-    except httpx.TimeoutException:
-        _log.error("remove_role_from_user: timeout ao conectar ao CAv4 (login=%s, role=%s)", login, role_code)
-        raise HTTPException(
-            status_code=502,
-            detail="Timeout ao conectar ao CAv4"
-        )
-    except httpx.RequestError as exc:
-        _log.error("remove_role_from_user: erro de conexao com CAv4: %s", exc)
-        raise HTTPException(
-            status_code=502,
-            detail=f"Erro ao conectar ao CAv4: {exc}"
-        )
-    except Exception as exc:
-        _log.error("remove_role_from_user: excecao nao esperada: %s", exc)
-        raise HTTPException(
-            status_code=502,
-            detail=f"Erro inesperado ao remover papel no CAv4"
-        )
-
-
-def remove_role_from_user_with_fallback(login: str, role_code: str, user_access_token: str | None = None) -> tuple[bool, str]:
-    """Tenta remover papel com token do usuário e fallback para token técnico.
-
-    Retorna:
-      (True, "user_token") quando remoção efetiva com token do usuário
-      (True, "user_token_not_found") quando já não havia papel no usuário
-      (True, "service_token") quando remoção efetiva via fallback técnico
-      (True, "service_token_not_found") quando já não havia papel no fallback
-      (False, motivo) quando não foi possível remover
-    """
-    if user_access_token:
-        try:
-            removed = remove_role_from_user(login=login, role_code=role_code, access_token=user_access_token)
-            return True, "user_token" if removed else "user_token_not_found"
-        except HTTPException as exc:
-            if exc.status_code not in (401, 403, 422):
-                return False, f"user_token_http_{exc.status_code}"
-        except Exception:
-            return False, "user_token_exception"
-
-    service_token = get_client_credentials_token()
-    if not service_token:
-        return False, "service_token_unavailable"
-
-    try:
-        removed = remove_role_from_user(login=login, role_code=role_code, access_token=service_token)
-        return True, "service_token" if removed else "service_token_not_found"
-    except HTTPException as exc:
-        return False, f"service_token_http_{exc.status_code}"
-    except Exception:
-        return False, "service_token_exception"

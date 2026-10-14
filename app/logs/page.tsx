@@ -26,12 +26,11 @@ import type {
   AuditPagination,
   AuditResponse,
 } from "@/components/logs/log-utils";
-import { checkAnyPermission } from "@/lib/auth/permissions";
+import { ProtectedRoute } from "@/components/auth/protected-route";
 
-export default function LogsPage() {
+function LogsPage() {
   const router = useRouter();
-  const { user, isAuthenticated, _hasHydrated, accessToken } = useAuthStore();
-  const [isLoading, setIsLoading] = useState(true);
+  const { accessToken } = useAuthStore();
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [pagination, setPagination] = useState<AuditPagination>({
@@ -107,29 +106,12 @@ export default function LogsPage() {
   );
 
   useEffect(() => {
-    if (!_hasHydrated) return;
-
-    const timer = setTimeout(() => {
-      // Guard por permissao granular (CAv4). Fallback para userType em sessoes antigas.
-      const hasReportPermission = checkAnyPermission(user?.permissions, [
-        "report:read",
-      ]);
-      const hasReportByRole =
-        user?.userType === "supervisor" || user?.userType === "admin";
-      if (!isAuthenticated || (!hasReportPermission && !hasReportByRole)) {
-        router.push("/");
-      } else {
-        setIsLoading(false);
-        fetchLogs(1);
-      }
-    }, 500);
-
-    return () => clearTimeout(timer);
-  }, [_hasHydrated, isAuthenticated, user, router, fetchLogs]);
+    fetchLogs(1);
+  }, [fetchLogs]);
 
   // Recarregar quando filtros mudarem
   useEffect(() => {
-    if (!isLoading && accessToken) {
+    if (accessToken) {
       fetchLogs(1);
     }
   }, [logFilter, actionFilter, dateFilter]);
@@ -162,21 +144,13 @@ export default function LogsPage() {
     ).length,
   };
 
-  if (isLoading) {
+  if (isLoadingLogs) {
     return (
       <FullPageLoader
         message="Carregando logs do sistema..."
         subMessage="Buscando registros de atividades"
       />
     );
-  }
-
-  const hasReportAccess =
-    checkAnyPermission(user?.permissions, ["report:read"]) ||
-    user?.userType === "supervisor" ||
-    user?.userType === "admin";
-  if (!_hasHydrated || !isAuthenticated || !hasReportAccess) {
-    return null;
   }
 
   return (
@@ -288,5 +262,17 @@ export default function LogsPage() {
         </Card>
       </main>
     </div>
+  );
+}
+
+export default function LogsPageWrapper() {
+  return (
+    <ProtectedRoute
+      allowedUserTypes={["supervisor", "admin"]}
+      requiredPermissions={["report:read"]}
+      pageLabel="Logs e Rastreamento"
+    >
+      <LogsPage />
+    </ProtectedRoute>
   );
 }

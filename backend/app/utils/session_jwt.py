@@ -1,6 +1,5 @@
-
 from datetime import datetime, timedelta, UTC
-from jose import jwt
+import jwt
 from app.core.config import settings
 
 ALGO = "HS256"
@@ -19,7 +18,7 @@ def decode_app_jwt(token: str) -> dict | None:
     """Decodifica JWT e retorna payload ou None se invalido."""
     try:
         return jwt.decode(token, settings.jwt_secret, algorithms=[ALGO])
-    except Exception as e:
+    except jwt.PyJWTError as e:
         print(f"[ERRO JWT]: {str(e)}")
         return None
 
@@ -67,9 +66,4 @@ def create_session_jwt(
     return create_app_jwt(claims, expires_minutes)
 
 
-def decode_session_jwt(token: str) -> dict | None:
-    """
-    Decodifica JWT de sessao.
-    Alias para decode_app_jwt.
-    """
-    return decode_app_jwt(token)
+

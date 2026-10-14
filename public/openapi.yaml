@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Solução de Compartilhamento de Arquivos Confidenciais - CSAC
+  title: Solução de Compartilhamento de Arquivos Corporativos - CSAC
   description: |
     API RESTful para o sistema de transferência segura de arquivos da Petrobras.
     

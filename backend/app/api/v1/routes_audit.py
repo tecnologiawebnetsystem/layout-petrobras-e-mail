@@ -10,7 +10,7 @@ from app.models.user import User, TypeUser
 from app.models.share import Share, ShareStatus
 from app.models.share_file import ShareFile
 from app.models.restricted_file import RestrictedFile
-from app.utils.authz import get_current_user, require_supervisor
+from app.utils.authz import get_current_user
 from app.services.audit_service import log_event
 
 router = APIRouter(prefix="/audit", tags=["Audit"])

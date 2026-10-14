@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 import hashlib
 import secrets
 import logging
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
@@ -21,8 +22,7 @@ from app.services.cav4_auth_service import (
     extract_user_login,
     generate_pkce,
     get_authorization_url,
-    get_cav4_roles,
-    resolve_access_from_cav4_roles,
+    resolve_roles_from_cav4,
     validate_cav4_id_token,
 )
 from app.services.graph_service import enrich_graph_profile_by_upn
@@ -128,83 +128,69 @@ def _complete_cav4_exchange(
     if not id_token or not access_token:
         raise HTTPException(status_code=401, detail="Resposta de token do CAv4 incompleta.")
 
-    claims = validate_cav4_id_token(id_token)
-
-    
-    """ # ✅ LOG PARA EVIDÊNCIA DO CARD
-    token_roles = claims.get("roles") or claims.get("groups") or []
-    print(f"[DEBUG TOKEN] Roles no token: {bool(token_roles)} | quantidade={len(token_roles)}") """
-
-
-    nonce = str(claims.get("nonce") or "")
-    if expected_nonce and nonce and nonce != expected_nonce:
-        raise HTTPException(status_code=401, detail="Nonce invalido no id_token.")
+    # Passa expected_nonce diretamente — validate_cav4_id_token já faz a checagem
+    # e lança HTTPException 401 caso o nonce divergir (previne replay attacks).
+    claims = validate_cav4_id_token(id_token, expected_nonce=expected_nonce)
 
     user_login = extract_user_login(claims)
+    email = _resolve_email(claims, user_login)
+    name = (claims.get("name") or user_login).strip()
     if not user_login:
         raise HTTPException(status_code=401, detail="Nao foi possivel extrair user_login.")
 
-    cav4_roles = get_cav4_roles(login=user_login, access_token=access_token)
-    access_info = resolve_access_from_cav4_roles(cav4_roles)
-
-    role = access_info["role"]
-    
-    try:
-        permissions = cav4_client.get_user_resources(
-            token=access_token,
-            user_login=user_login
-        )
-        """ logger.error(
-            "TESTE_CAV4_RESOURCES=%s",
-            permissions
-        )
-        logger.error(
-            "TIPO_RESOURCES=%s",
-            type(permissions)
-        ) """
-        
-        logger.info(
-            "PERMISSIONS_VINDAS_CAV4 role=%s permissions=%s",
-            role,
-            permissions
-        )
-
-    except Cav4ClientError as e:
-
-        logger.warning(
-            "Falha ao obter resources do CAV4. Aplicando fallback local. erro=%s",
-            str(e)
-        )
-
-        permissions = resolve_permissions([role])
-
-
-    logger.info(
-        "Permissions resolvidas para usuário: role=%s permissions=%s",
-        role,
-        permissions
-    )
-
+    # ── Resolução de papéis via endpoint direto do CAv4 ──────────────────────
+    access_info = resolve_roles_from_cav4(login=user_login, access_token=access_token)
 
     if not access_info["authorized"]:
-        if settings.debug:
-            raise HTTPException(
-                status_code=403,
-                detail={
-                    "message": "Acesso negado pelos roles do CAv4.",
-                    "roles_recebidos": cav4_roles,
-                    "roles_esperados": {
-                        "admin": settings.cav4_admin_role_names,
-                        "supervisor": settings.cav4_supervisor_role_names,
-                        "internal": settings.cav4_internal_role_names,
-                    },
-                },
+        logger.warning("LOGIN_NEGADO: usuario sem papel SCAC login=%s", user_login)
+        raise HTTPException(
+            status_code=403,
+            detail="Acesso negado: usuário sem papel SCAC no CAv4.",
+        )
+    # ─────────────────────────────────────────────────────────────────────────
+
+    role = access_info["role"]
+    all_roles = access_info.get("all_roles") or [role]
+    permissions = []
+
+    max_attempts = 1
+    for attempt in range(max_attempts):
+        try:
+
+            permissions = cav4_client.get_user_resources(
+                token=access_token,
+                user_login=user_login,
             )
-        raise HTTPException(status_code=403, detail="Acesso negado pelos roles do CAv4.")
 
-    email = _resolve_email(claims, user_login)
-    name = (claims.get("name") or user_login).strip()
+            logger.info(
+                "PERMISSIONS_VINDAS_CAV4 tentativa=%s role=%s permissions=%s",
+                attempt + 1,
+                role,
+                permissions,
+            )
 
+            if not permissions:
+                # CAv4 respondeu OK mas sem resources — aplica fallback local
+                # acumulativo considerando todos os papéis do usuário.
+                logger.warning(
+                    "CAV4_RESOURCES_VAZIO login=%s all_roles=%s — aplicando fallback local",
+                    user_login, all_roles,
+                )
+                permissions = resolve_permissions(all_roles)
+
+            break
+
+        except Cav4ClientError as e:
+
+            logger.warning(
+                "Falha ao obter resources do CAV4. "
+                "Aplicando fallback local. erro=%s",
+                str(e)
+            )
+            permissions = resolve_permissions(all_roles)
+            break
+    """ email = _resolve_email(claims, user_login)
+    name = (claims.get("name") or user_login).strip() """
     # ── Enriquecimento de perfil via Microsoft Graph ─────────────────────────
     # Busca cargo, departamento, gestor e foto usando a matrícula CAv4 (user_login)
     # como onPremisesSamAccountName — estratégia validada para usuários Petrobras.
@@ -263,11 +249,8 @@ def _complete_cav4_exchange(
     if not user.status:
         raise HTTPException(status_code=403, detail="Usuario desativado.")
 
-    # Resolve a lista completa de roles para embuti-la no JWT.
-    # all_roles preserva todos os papéis do usuário (ex: ["supervisor","internal"]),
-    # enquanto role continua sendo o papel principal para exibição no frontend.
-    all_roles = access_info.get("all_roles") or [role]
-
+    # all_roles já foi resolvido antes do loop de permissions (linha ~160).
+    # Mantida apenas a emissão de tokens com os valores já calculados.
     tokens = issue_internal_tokens(session, user, request, roles=all_roles, permissions=permissions)
     manager_data = _build_manager_data(session, user)
 

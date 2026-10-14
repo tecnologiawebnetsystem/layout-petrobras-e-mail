@@ -27,9 +27,8 @@ from app.services.share_service import (
     get_or_create_external_user,
     has_auto_approve_job_title,
 )
-from app.services.token_service import issue_token_access, TokenError
-from app.schemas.token_schema import TokenRead
-from app.utils.authz import require_internal, get_current_user, require_permission
+
+from app.utils.authz import get_current_user, require_permission
 from app.services.audit_service import log_event
 from app.services.s3_service import delete_object, S3ServiceError
 from app.services.email_service import (
@@ -190,6 +189,7 @@ async def create_with_upload(
     aadrm_token: Optional[str] = Form(None),
     mip_policy_token: Optional[str] = Form(None),
     session: Session = Depends(get_session),
+    user: User = Depends(require_permission("shares:create")),
     request: Request = None
 ):
     """
@@ -210,13 +210,23 @@ async def create_with_upload(
             new_uploads = []
             for f in files:
                 content = await f.read()
+                # Validação de tamanho — configurável via MAX_UPLOAD_SIZE_BYTES (0 = sem limite)
+                if settings.max_upload_size_bytes > 0 and len(content) > settings.max_upload_size_bytes:
+                    limit_mb = settings.max_upload_size_bytes / (1024 * 1024)
+                    raise HTTPException(
+                        status_code=413,
+                        detail=(
+                            f"Arquivo '{f.filename}' excede o limite permitido de "
+                            f"{limit_mb:.0f} MB."
+                        ),
+                    )
                 new_uploads.append((f.filename, content, f.content_type or "application/octet-stream"))
 
         share = create_share(
             session=session,
             area_id=payload_obj.area_id,
             external_email=payload_obj.external_email,
-            created_by_id=payload_obj.created_by_id,
+            created_by_id=user.id,
             expiration_hours=payload_obj.expiration_hours,
             name=payload_obj.name,
             description=payload_obj.description,
@@ -232,7 +242,7 @@ async def create_with_upload(
         )
 
         # Se o criador é supervisor, aprova automaticamente
-        creator = session.get(User, payload_obj.created_by_id)
+        creator = user
         if creator and creator.is_supervisor:
             now = datetime.now(UTC)
             share.status = ShareStatus.ACTIVE
@@ -303,7 +313,7 @@ async def create_with_upload(
         logger.error(
             "s3_upload_failed",
             detail=str(e),
-            user_id=payload_obj.created_by_id,
+            user_id=user.id,
             external_email=payload_obj.external_email,
         )
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
@@ -312,7 +322,7 @@ async def create_with_upload(
             "mip_processing_failed",
             detail=str(e),
             error_code=getattr(e, "error_code", "MIP_ERROR"),
-            user_id=payload_obj.created_by_id,
+            user_id=user.id,
             external_email=payload_obj.external_email,
         )
         raise HTTPException(
@@ -772,40 +782,4 @@ async def resend_share_notification(
     return {"message": "E-mail de notificação será reenviado em breve.", "to": target}
 
 
-# =====================================================
-# POST /shares/{share_id}/resend - Reenviar email (legado)
-# =====================================================
-
-@router.post("/{share_id}/resend")
-def resend_share_email(
-    share_id: int,
-    session: Session = Depends(get_session),
-    user: User = Depends(require_permission("shares:resend")),
-    request: Request = None,
-):
-    """Legado — use /resend-notification."""
-    share = session.get(Share, share_id)
-    if not share:
-        raise HTTPException(status_code=404, detail="Compartilhamento nao encontrado.")
-
-    if share.created_by_id != user.id:
-        raise HTTPException(status_code=403, detail="Voce nao tem permissao.")
-
-    if share.status not in [ShareStatus.APPROVED, ShareStatus.ACTIVE]:
-        raise HTTPException(status_code=400, detail="Compartilhamento nao esta aprovado.")
-
-    log_event(
-        session=session,
-        action="REENVIAR_EMAIL_SHARE",
-        user_id=user.id,
-        share_id=share.id,
-        detail=f"recipient={share.external_email}",
-        ip=request.client.host if request else None,
-        user_agent=request.headers.get("User-Agent") if request else None,
-    )
-
-    return {
-        "message": "Email reenviado com sucesso.",
-        "recipient": share.external_email,
-    }
 

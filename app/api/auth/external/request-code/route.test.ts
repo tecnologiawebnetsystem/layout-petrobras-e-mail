@@ -1,3 +1,4 @@
+/** @jest-environment node */
 import { POST } from './route'
 import { verifyExternalUser } from '@/lib/auth/user-verification'
 import { handleProxyResponse, proxyHeaders, serverError } from '@/lib/api/route-handler-utils'

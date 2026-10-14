@@ -18,8 +18,7 @@ from app.models.share_file import ShareFile
 from app.models.restricted_file import RestrictedFile
 from app.services.audit_service import log_event
 from app.services.email_service import send_otp_email
-from app.services.file_service import generate_download_url
-from app.services.s3_service import get_s3_object_stream
+from app.services.s3_service import get_s3_object_stream, generate_presigned_download
 from app.services.token_service import issue_otp, verify_otp, issue_token_access, TokenError
 
 logger = logging.getLogger(__name__)
@@ -309,7 +308,7 @@ def get_download_url(
     if not rfile:
         raise HTTPException(status_code=404, detail="Arquivo nao encontrado.")
 
-    download_url = generate_download_url(
+    download_url = generate_presigned_download(
         rfile.key_s3,
         expires_in=300,
         filename=rfile.name,

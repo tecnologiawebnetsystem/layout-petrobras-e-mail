@@ -13,7 +13,6 @@ import { NotificationModal } from "@/components/shared/notification-modal";
 import { FullPageLoader } from "@/components/ui/full-page-loader";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useRouter, useSearchParams } from "next/navigation";
-import { isBackendAvailable } from "@/lib/services/api-fetch";
 import { getClientEnv } from "@/lib/env";
 import { getCav4LoginPath } from "@/lib/auth/cav4-config";
 
@@ -552,12 +551,6 @@ export function LoginForm() {
                   setIsRedirectingToMicrosoft(true);
                   setIsLoading(true);
                   try {
-                    const backendOk = await isBackendAvailable();
-                    if (!backendOk) {
-                      throw new Error(
-                        "Servidor indisponivel. O login requer o backend ativo.",
-                      );
-                    }
                     window.location.href = getCav4LoginPath();
                   } catch (error: unknown) {
                     setIsLoading(false);

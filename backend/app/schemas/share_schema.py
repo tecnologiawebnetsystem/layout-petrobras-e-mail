@@ -1,4 +1,3 @@
-
 from sqlmodel import SQLModel
 from datetime import datetime
 from app.models.share import ShareStatus, TokenConsumption
@@ -7,7 +6,7 @@ from app.models.share import ShareStatus, TokenConsumption
 class ShareCreate(SQLModel):
     area_id: int | None
     external_email: str
-    created_by_id: int
+    created_by_id: int | None = None
     expiration_hours: int = 168
     name: str | None = None
     description: str | None = None
@@ -22,5 +21,5 @@ class ShareRead(SQLModel):
     created_by_id: int
     status: ShareStatus
     consumption_policy: TokenConsumption
-    expires_at: datetime | None       # None enquanto aguarda aprovação do supervisor
+    expires_at: datetime | None
     created_at: datetime

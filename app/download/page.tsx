@@ -380,7 +380,7 @@ export default function DownloadPage() {
   if (isLoadingFiles) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
-        <AppHeader subtitle="Solução de Compartilhamento de Arquivos Confidenciais" />
+        <AppHeader subtitle="Solução de Compartilhamento de Arquivos Corporativos" />
         <main className="container mx-auto px-4 py-6 max-w-7xl flex items-center justify-center">
           <div className="text-center space-y-4">
             <div className="h-10 w-10 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
@@ -394,7 +394,7 @@ export default function DownloadPage() {
   if (filesError) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
-        <AppHeader subtitle="Solução de Compartilhamento de Arquivos Confidenciais" />
+        <AppHeader subtitle="Solução de Compartilhamento de Arquivos Corporativos" />
         <main className="container mx-auto px-4 py-6 max-w-7xl flex items-center justify-center">
           <div className="text-center space-y-4">
             <AlertTriangle className="h-12 w-12 text-destructive mx-auto" />
@@ -408,7 +408,7 @@ export default function DownloadPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
-      <AppHeader subtitle="Solução de Compartilhamento de Arquivos Confidenciais" />
+      <AppHeader subtitle="Solução de Compartilhamento de Arquivos Corporativos" />
 
       <main className="container mx-auto px-4 py-6 max-w-7xl pb-20 space-y-10">
         {/* Header com gradiente */}

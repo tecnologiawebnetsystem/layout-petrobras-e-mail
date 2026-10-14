@@ -59,13 +59,6 @@ public class MipController : ControllerBase
             return BadRequest(new { error = "No file provided" });
         }
 
-        var maxSize = _mipWorkerOptions.MaxFileSizeBytes;
-        if (file.Length > maxSize)
-        {
-            _logger.LogWarning("File size {FileSize} exceeds limit {MaxSize}", file.Length, maxSize);
-            return BadRequest(new { error = $"File size exceeds maximum of {maxSize} bytes" });
-        }
-
         var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
         if (!AllowedFileTypes.TryGetValue(extension, out var allowedMimes) ||
             !allowedMimes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
@@ -119,10 +112,6 @@ public class MipController : ControllerBase
     {
         if (file == null || file.Length == 0)
             return BadRequest(new { error = "No file provided" });
-
-        var maxSize = _mipWorkerOptions.MaxFileSizeBytes;
-        if (file.Length > maxSize)
-            return BadRequest(new { error = $"File size exceeds maximum of {maxSize} bytes" });
 
         if (string.IsNullOrWhiteSpace(targetLabelImmutableId))
             return BadRequest(new { error = "targetLabelImmutableId is required" });
@@ -201,7 +190,8 @@ public class MipController : ControllerBase
     /// Usa ProtectionOnlyEngine = false — suporta arquivos com ou sem proteção RMS.
     /// Tokens necessários (adquiridos via MSAL popup com AIP Viewer app c00e9d32):
     ///   - userAadrmToken : https://aadrm.com/user_impersonation
-    ///   - userPolicyToken: https://syncservice.o365syncservice.com/user_impersonation
+    ///   - userPolicyToken: https://syncservice.o365syncservice.com/.default
+    ///                      (/.default herda UnifiedPolicy.User.Read já consentido no App Registration)
     /// </summary>
     [HttpPost("change-label-as-user")]
     [Consumes("multipart/form-data")]
@@ -224,10 +214,6 @@ public class MipController : ControllerBase
 
         if (string.IsNullOrWhiteSpace(effectiveTarget))
             return BadRequest(new { error = "targetLabelImmutableId is required (or configure PublicExternalLabelImmutableId)" });
-
-        var maxSize = _mipWorkerOptions.MaxFileSizeBytes;
-        if (file.Length > maxSize)
-            return BadRequest(new { error = $"File size exceeds maximum of {maxSize} bytes" });
 
         try
         {
@@ -291,10 +277,6 @@ public class MipController : ControllerBase
 
         if (string.IsNullOrWhiteSpace(userAadrmToken))
             return BadRequest(new { error = "userAadrmToken is required" });
-
-        var maxSize = _mipWorkerOptions.MaxFileSizeBytes;
-        if (file.Length > maxSize)
-            return BadRequest(new { error = $"File size exceeds maximum of {maxSize} bytes" });
 
         try
         {

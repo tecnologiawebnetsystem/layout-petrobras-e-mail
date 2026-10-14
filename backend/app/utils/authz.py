@@ -1,4 +1,3 @@
-
 from fastapi import HTTPException, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlmodel import Session, select
@@ -86,24 +85,6 @@ def get_current_user(
     return user
 
 
-def get_current_user_optional(
-    request: Request,
-    session: Session = Depends(get_session),
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
-) -> Optional[User]:
-    """
-    Versao opcional - retorna None se nao autenticado ao inves de erro.
-    """
-    try:
-        return get_current_user(request, session, credentials)
-    except HTTPException:
-        return None
-
-def require_internal(user: User = Depends(get_current_user)) -> User:
-    if user.type != TypeUser.INTERNAL:
-        raise HTTPException(status_code=403, detail="Acesso restrito a usuários internos.")
-    return user
-
 def require_supervisor(user: User = Depends(get_current_user)) -> User:
     if user.type != TypeUser.INTERNAL or not user.is_supervisor:
         raise HTTPException(status_code=403, detail="Acesso restrito a supervisores.")
@@ -112,12 +93,21 @@ def require_supervisor(user: User = Depends(get_current_user)) -> User:
 
 def require_admin(user: User = Depends(get_current_user)) -> User:
     """
-    Exige que o usuario seja um Super Administrador Global.
-    Admins podem ver TODOS os logs, usuarios e compartilhamentos do sistema.
+    Guard do painel de monitoramento/auditoria (CD_PAPEL_AUDITOR no CAV4).
+
+    CD_PAPEL_AUDITOR e "admin" são o mesmo papel — só diferem no nome.
+    O acesso é concedido pela permissão audit:read presente no JWT,
+    retornada pelo CAV4 para este papel.
+
+    Não usa user.is_admin do banco — esse campo não é atualizado para
+    o papel CAV4, pois o controle de acesso é inteiramente baseado nas
+    permissions do token.
     """
-    if not user.is_admin:
+    permissions = getattr(user, "permissions", [])
+    if "audit:read" not in permissions:
         raise HTTPException(status_code=403, detail="Acesso restrito a administradores.")
     return user
+
 
 def require_permission(permission: str):
     def dependency(user: User = Depends(get_current_user)):

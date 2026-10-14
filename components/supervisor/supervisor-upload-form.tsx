@@ -132,7 +132,6 @@ export function SupervisorUploadForm() {
       const payload = JSON.stringify({
         area_id: null,
         external_email: recipient,
-        created_by_id: Number(user!.id),
         expiration_hours: expirationHours,
         name: description.substring(0, 255),
         description,

@@ -9,7 +9,7 @@
  * Fonte: backend/docs/mapeamento_rbac_cav4.md
  */
 
-import type { LucideIcon } from "lucide-react"
+import type { LucideIcon } from "lucide-react";
 import {
   Upload,
   FolderOpen,
@@ -18,19 +18,19 @@ import {
   Activity,
   Search,
   Settings,
-} from "lucide-react"
-import { checkAnyPermission, type Permission } from "@/lib/auth/permissions"
+} from "lucide-react";
+import { checkAnyPermission, type Permission } from "@/lib/auth/permissions";
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
 export interface NavItem {
-  label: string
-  route: string
-  icon: LucideIcon
+  label: string;
+  route: string;
+  icon: LucideIcon;
   /** Basta UMA permissao estar presente para liberar o item. */
-  requiredPermissions: Permission[]
+  requiredPermissions: Permission[];
   /** Fallback para sessoes sem campo permissions (userType do backend). */
-  requiredUserTypes: Array<"internal" | "external" | "supervisor" | "admin" | "support">
+  requiredUserTypes: Array<"internal" | "external" | "supervisor" | "admin">;
 }
 
 // ─── Definicao dos modulos ────────────────────────────────────────────────────
@@ -50,7 +50,7 @@ export const ALL_NAV_ITEMS: NavItem[] = [
     requiredPermissions: ["shares:read"],
     requiredUserTypes: ["internal", "supervisor"],
   },
- /**  {
+  /**  {
     label: "Histórico",
     route: "/historico",
     icon: History,
@@ -73,26 +73,20 @@ export const ALL_NAV_ITEMS: NavItem[] = [
     requiredUserTypes: ["supervisor", "admin"],
   },
   {
+
     label: "Atividades Realizadas (Monitor)",
     route: "/admin",
     icon: Settings,
     requiredPermissions: ["audit:read"],
-    requiredUserTypes: ["admin", "supervisor"],
-  },
-  {
-    label: "Atividades Realizadas",
-    route: "/admin",
-    icon: Settings,
-    requiredPermissions: ["*"],
     requiredUserTypes: ["admin"],
   },
-]
+];
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
 interface UserForNav {
-  userType: "internal" | "external" | "supervisor" | "admin" | "support"
-  permissions?: string[]
+  userType: "internal" | "external" | "supervisor" | "admin";
+  permissions?: string[];
 }
 
 /**
@@ -107,16 +101,17 @@ interface UserForNav {
  *   cai no fallback por userType para manter compatibilidade.
  */
 export function getNavItems(user: UserForNav | null | undefined): NavItem[] {
-  if (!user) return []
+  if (!user) return [];
 
-  const hasGranularPermissions = Array.isArray(user.permissions) && user.permissions.length > 0
+  const hasGranularPermissions =
+    Array.isArray(user.permissions) && user.permissions.length > 0;
 
   return ALL_NAV_ITEMS.filter((item) => {
     if (hasGranularPermissions) {
       // Modo granular: apenas permissao CAv4 decide
-      return checkAnyPermission(user.permissions, item.requiredPermissions)
+      return checkAnyPermission(user.permissions, item.requiredPermissions);
     }
     // Modo fallback: userType decide (sessoes antigas ou dev sem RBAC)
-    return item.requiredUserTypes.includes(user.userType)
-  })
+    return item.requiredUserTypes.includes(user.userType);
+  });
 }

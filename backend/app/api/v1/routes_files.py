@@ -25,9 +25,11 @@ from app.models.share_file import ShareFile
 from app.models.user import User
 from app.schemas.file_schema import FileCreate, FileRead
 from app.services.audit_service import log_event
-from app.utils.authz import get_current_user, require_permission
-from app.core.aws_utils import generate_presigned_upload, generate_presigned_download
-from app.services.s3_service import delete_object, S3ServiceError, get_s3_client, build_upload_key, sanitize_filename, S3_BUCKET
+from app.utils.authz import require_permission
+from app.services.s3_service import (
+    delete_object, S3ServiceError, get_s3_client, build_upload_key, sanitize_filename,
+    S3_BUCKET, generate_presigned_upload, generate_presigned_download,
+)
 from app.core.config import settings
 from botocore.exceptions import ClientError, NoCredentialsError
 
@@ -324,6 +326,16 @@ async def upload_files(
         s3 = get_s3_client()
         for file in files:
             content = await file.read()
+            # Validação de tamanho — configurável via MAX_UPLOAD_SIZE_BYTES (0 = sem limite)
+            if settings.max_upload_size_bytes > 0 and len(content) > settings.max_upload_size_bytes:
+                limit_mb = settings.max_upload_size_bytes / (1024 * 1024)
+                raise HTTPException(
+                    status_code=413,
+                    detail=(
+                        f"Arquivo '{file.filename}' excede o limite permitido de "
+                        f"{limit_mb:.0f} MB."
+                    ),
+                )
             safe_name = sanitize_filename(file.filename or "file")
             import uuid as _uuid
             file_uuid = str(_uuid.uuid4())
@@ -508,7 +520,7 @@ def create_metadata(
 @router.post("/upload-local", response_model=FileRead, status_code=status.HTTP_201_CREATED)
 def upload_local(
     area_id: int,
-    upload_id: int,
+    name: str = Form(...),
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
     current_user: User = Depends(require_permission("file:upload")),
@@ -532,7 +544,7 @@ def upload_local(
         key_s3=str(dest),
         size_bytes=dest.stat().st_size,
         mime_type=file.content_type,
-        upload_id=upload_id,
+        upload_id=current_user.id,
         status=True
     )
     session.add(rfile)
@@ -541,7 +553,7 @@ def upload_local(
     log_event(
         session=session,
         action="UPLOAD_S3",
-        user_id=upload_id,
+        user_id=current_user.id,
         file_id=rfile.id,
         detail=f"path={dest}",
         ip=request.client.host if request else None,

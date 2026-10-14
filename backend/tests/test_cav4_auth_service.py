@@ -29,85 +29,6 @@ def test_extract_user_login_fallbacks_to_email_prefix() -> None:
     assert svc.extract_user_login(claims) == "matricula.teste"
 
 
-def test_resolve_access_from_cav4_roles_mapping(monkeypatch) -> None:
-    monkeypatch.setattr(settings, "cav4_admin_role_names", ["adm_scac"])
-    monkeypatch.setattr(settings, "cav4_supervisor_role_names", ["sup_scac"])
-    monkeypatch.setattr(settings, "cav4_internal_role_names", ["usr_scac"])
-
-    admin = svc.resolve_access_from_cav4_roles(["ADM_SCAC"])
-    assert admin["authorized"] is True
-    assert admin["role"] == "admin"
-    assert admin["is_admin"] is True
-
-    supervisor = svc.resolve_access_from_cav4_roles(["sup_scac"])
-    assert supervisor["authorized"] is True
-    assert supervisor["role"] == "supervisor"
-    assert supervisor["is_supervisor"] is True
-
-    internal = svc.resolve_access_from_cav4_roles(["usr_scac"])
-    assert internal["authorized"] is True
-    assert internal["role"] == "internal"
-
-    denied = svc.resolve_access_from_cav4_roles(["unknown"])
-    assert denied["authorized"] is False
-    assert denied["role"] is None
-
-
-def test_extract_role_names_handles_nested_dict_payload() -> None:
-    payload = {
-        "value": [
-            {"name": "CD_PAPEL_ADMIN"},
-            {"nome": "CD_PAPEL_USUARIO"},
-        ]
-    }
-    roles = svc._extract_role_names(payload)
-    assert "CD_PAPEL_ADMIN" in roles
-    assert "CD_PAPEL_USUARIO" in roles
-
-
-def test_resolve_access_normalizes_case_and_accent(monkeypatch) -> None:
-    monkeypatch.setattr(settings, "cav4_admin_role_names", ["Gestão Admin"])
-    monkeypatch.setattr(settings, "cav4_supervisor_role_names", ["SUPERVISÃO"])
-    monkeypatch.setattr(settings, "cav4_internal_role_names", ["Usuário Interno"])
-
-    admin = svc.resolve_access_from_cav4_roles(["gestao admin"])
-    assert admin["authorized"] is True
-    assert admin["role"] == "admin"
-
-    supervisor = svc.resolve_access_from_cav4_roles(["supervisao"])
-    assert supervisor["authorized"] is True
-    assert supervisor["role"] == "supervisor"
-
-    internal = svc.resolve_access_from_cav4_roles(["USUARIO INTERNO"])
-    assert internal["authorized"] is True
-    assert internal["role"] == "internal"
-
-
-def test_extract_role_names_handles_cav4_content_code_payload() -> None:
-    payload = {
-        "content": [
-            {
-                "uid": 1793352,
-                "code": "CD_PAPEL_USUARIO",
-                "enabled": True,
-                "type": "common",
-            },
-            {
-                "uid": 1793354,
-                "code": "CD_PAPEL_SUPERVISOR",
-                "enabled": True,
-                "type": "common",
-            },
-        ],
-        "totalsize": 2,
-    }
-
-    roles = svc._extract_role_names(payload)
-
-    assert "CD_PAPEL_USUARIO" in roles
-    assert "CD_PAPEL_SUPERVISOR" in roles
-
-
 def test_get_authorization_url_builds_expected_query(monkeypatch) -> None:
     monkeypatch.setattr(settings, "ca_client_id", "client-123")
     monkeypatch.setattr(settings, "ca_redirect_uri", "http://localhost:8080/api/v1/auth/cav4/callback")
@@ -127,7 +48,7 @@ def test_get_authorization_url_builds_expected_query(monkeypatch) -> None:
     assert url.startswith("https://ca.example.com/oauth2/authorize?")
     assert "client_id=client-123" in url
     assert "response_type=code" in url
-    assert "scope=openid%20profile" in url
+    assert "scope=openid" in url
     assert "state=estado" in url
     assert "nonce=nonce123" in url
     assert "code_challenge=challenge123" in url
@@ -186,148 +107,105 @@ def test_validate_cav4_id_token_invalid_audience(monkeypatch) -> None:
     assert "audience invalida" in str(exc.value).lower()
 
 
-def test_add_role_with_fallback_uses_user_token_first(monkeypatch) -> None:
-    calls: list[str] = []
+def test_resolve_roles_from_cav4_retorna_todos_os_papeis(monkeypatch) -> None:
+    """Usuário com todos os papéis → all_roles acumulativo, role principal = admin."""
+    monkeypatch.setattr(settings, "cav4_admin_role_names",      ["CD_PAPEL_AUDITOR"])
+    monkeypatch.setattr(settings, "cav4_supervisor_role_names", ["CD_PAPEL_SUPERVISOR"])
+    monkeypatch.setattr(settings, "cav4_internal_role_names",   ["CD_PAPEL_USUARIO"])
 
-    def _fake_add_role(login: str, role_code: str, access_token: str) -> bool:
-        calls.append(access_token)
+    def _fake_check(token, user_login, role_code):
+        return True  # todos os papéis ativos
+
+    from app.services import cav4_client as cc
+    monkeypatch.setattr(cc.cav4_client, "check_user_has_role", _fake_check)
+
+    result = svc.resolve_roles_from_cav4(login="GCTL", access_token="tok")
+
+    assert result["authorized"] is True
+    assert result["role"] == "admin"
+    assert set(result["all_roles"]) == {"admin", "supervisor", "internal"}
+    assert result["is_admin"] is True
+    assert result["is_supervisor"] is True
+    assert result["source"] == "cav4_direct_check"
+
+
+def test_resolve_roles_from_cav4_apenas_internal(monkeypatch) -> None:
+    """Usuário só com CD_PAPEL_USUARIO → role=internal."""
+    monkeypatch.setattr(settings, "cav4_admin_role_names",      ["CD_PAPEL_AUDITOR"])
+    monkeypatch.setattr(settings, "cav4_supervisor_role_names", ["CD_PAPEL_SUPERVISOR"])
+    monkeypatch.setattr(settings, "cav4_internal_role_names",   ["CD_PAPEL_USUARIO"])
+
+    def _fake_check(token, user_login, role_code):
+        return role_code == "CD_PAPEL_USUARIO"
+
+    from app.services import cav4_client as cc
+    monkeypatch.setattr(cc.cav4_client, "check_user_has_role", _fake_check)
+
+    result = svc.resolve_roles_from_cav4(login="GCTL", access_token="tok")
+
+    assert result["authorized"] is True
+    assert result["role"] == "internal"
+    assert result["all_roles"] == ["internal"]
+    assert result["is_admin"] is False
+    assert result["is_supervisor"] is False
+
+
+def test_resolve_roles_from_cav4_sem_papel_retorna_nao_autorizado(monkeypatch) -> None:
+    """Usuário sem nenhum papel → authorized=False."""
+    monkeypatch.setattr(settings, "cav4_admin_role_names",      ["CD_PAPEL_AUDITOR"])
+    monkeypatch.setattr(settings, "cav4_supervisor_role_names", ["CD_PAPEL_SUPERVISOR"])
+    monkeypatch.setattr(settings, "cav4_internal_role_names",   ["CD_PAPEL_USUARIO"])
+
+    from app.services import cav4_client as cc
+    monkeypatch.setattr(cc.cav4_client, "check_user_has_role", lambda **kw: False)
+
+    result = svc.resolve_roles_from_cav4(login="GCTL", access_token="tok")
+
+    assert result["authorized"] is False
+    assert result["role"] is None
+    assert result["all_roles"] == []
+
+
+def test_resolve_roles_from_cav4_falha_parcial_segue_com_confirmados(monkeypatch) -> None:
+    """Falha de infra em CD_PAPEL_AUDITOR não impede confirmação dos outros papéis."""
+    from app.services.cav4_client import Cav4ClientError
+    monkeypatch.setattr(settings, "cav4_admin_role_names",      ["CD_PAPEL_AUDITOR"])
+    monkeypatch.setattr(settings, "cav4_supervisor_role_names", ["CD_PAPEL_SUPERVISOR"])
+    monkeypatch.setattr(settings, "cav4_internal_role_names",   ["CD_PAPEL_USUARIO"])
+
+    def _fake_check(token, user_login, role_code):
+        if role_code == "CD_PAPEL_AUDITOR":
+            raise Cav4ClientError("timeout")
         return True
 
-    monkeypatch.setattr(svc, "add_role_to_user", _fake_add_role)
+    from app.services import cav4_client as cc
+    monkeypatch.setattr(cc.cav4_client, "check_user_has_role", _fake_check)
 
-    ok, source = svc.add_role_to_user_with_fallback(
-        login="X4RQ",
-        role_code="CD_PAPEL_SUPERVISOR",
-        user_access_token="user-token",
+    result = svc.resolve_roles_from_cav4(login="GCTL", access_token="tok")
+
+    assert result["authorized"] is True
+    assert "admin" not in result["all_roles"]
+    assert "supervisor" in result["all_roles"]
+    assert "internal" in result["all_roles"]
+
+
+def test_resolve_roles_from_cav4_todas_falhas_levanta_503(monkeypatch) -> None:
+    """Todas as verificações falham por infra → HTTPException 503."""
+    import pytest
+    from fastapi import HTTPException
+    from app.services.cav4_client import Cav4ClientError
+    monkeypatch.setattr(settings, "cav4_admin_role_names",      ["CD_PAPEL_AUDITOR"])
+    monkeypatch.setattr(settings, "cav4_supervisor_role_names", ["CD_PAPEL_SUPERVISOR"])
+    monkeypatch.setattr(settings, "cav4_internal_role_names",   ["CD_PAPEL_USUARIO"])
+
+    from app.services import cav4_client as cc
+    monkeypatch.setattr(
+        cc.cav4_client,
+        "check_user_has_role",
+        lambda **kw: (_ for _ in ()).throw(Cav4ClientError("timeout")),
     )
 
-    assert ok is True
-    assert source == "user_token"
-    assert calls == ["user-token"]
+    with pytest.raises(HTTPException) as exc_info:
+        svc.resolve_roles_from_cav4(login="GCTL", access_token="tok")
 
-
-def test_add_role_with_fallback_uses_service_token_on_403(monkeypatch) -> None:
-    calls: list[str] = []
-
-    def _fake_add_role(login: str, role_code: str, access_token: str) -> bool:
-        calls.append(access_token)
-        if access_token == "user-token":
-            raise svc.HTTPException(status_code=403, detail="forbidden")
-        return True
-
-    monkeypatch.setattr(svc, "add_role_to_user", _fake_add_role)
-    monkeypatch.setattr(svc, "get_client_credentials_token", lambda: "service-token")
-
-    ok, source = svc.add_role_to_user_with_fallback(
-        login="X4RQ",
-        role_code="CD_PAPEL_SUPERVISOR",
-        user_access_token="user-token",
-    )
-
-    assert ok is True
-    assert source == "service_token"
-    assert calls == ["user-token", "service-token"]
-
-
-def test_add_role_with_fallback_reports_when_service_token_missing(monkeypatch) -> None:
-    def _fake_add_role(login: str, role_code: str, access_token: str) -> bool:
-        raise svc.HTTPException(status_code=403, detail="forbidden")
-
-    monkeypatch.setattr(svc, "add_role_to_user", _fake_add_role)
-    monkeypatch.setattr(svc, "get_client_credentials_token", lambda: None)
-
-    ok, source = svc.add_role_to_user_with_fallback(
-        login="X4RQ",
-        role_code="CD_PAPEL_SUPERVISOR",
-        user_access_token="user-token",
-    )
-
-    assert ok is False
-    assert source == "service_token_unavailable"
-
-
-def test_add_role_with_fallback_uses_service_token_on_422(monkeypatch) -> None:
-    calls: list[str] = []
-
-    def _fake_add_role(login: str, role_code: str, access_token: str) -> bool:
-        calls.append(access_token)
-        if access_token == "user-token":
-            raise svc.HTTPException(status_code=422, detail="role not found in area")
-        return True
-
-    monkeypatch.setattr(svc, "add_role_to_user", _fake_add_role)
-    monkeypatch.setattr(svc, "get_client_credentials_token", lambda: "service-token")
-
-    ok, source = svc.add_role_to_user_with_fallback(
-        login="X4RQ",
-        role_code="CD_PAPEL_SUPERVISOR",
-        user_access_token="user-token",
-    )
-
-    assert ok is True
-    assert source == "service_token"
-    assert calls == ["user-token", "service-token"]
-
-
-def test_remove_role_with_fallback_uses_user_token_first(monkeypatch) -> None:
-    calls: list[str] = []
-
-    def _fake_remove_role(login: str, role_code: str, access_token: str) -> bool:
-        calls.append(access_token)
-        return True
-
-    monkeypatch.setattr(svc, "remove_role_from_user", _fake_remove_role)
-
-    ok, source = svc.remove_role_from_user_with_fallback(
-        login="X4RQ",
-        role_code="CD_PAPEL_SUPERVISOR",
-        user_access_token="user-token",
-    )
-
-    assert ok is True
-    assert source == "user_token"
-    assert calls == ["user-token"]
-
-
-def test_remove_role_with_fallback_uses_service_token_on_403(monkeypatch) -> None:
-    calls: list[str] = []
-
-    def _fake_remove_role(login: str, role_code: str, access_token: str) -> bool:
-        calls.append(access_token)
-        if access_token == "user-token":
-            raise svc.HTTPException(status_code=403, detail="forbidden")
-        return True
-
-    monkeypatch.setattr(svc, "remove_role_from_user", _fake_remove_role)
-    monkeypatch.setattr(svc, "get_client_credentials_token", lambda: "service-token")
-
-    ok, source = svc.remove_role_from_user_with_fallback(
-        login="X4RQ",
-        role_code="CD_PAPEL_SUPERVISOR",
-        user_access_token="user-token",
-    )
-
-    assert ok is True
-    assert source == "service_token"
-    assert calls == ["user-token", "service-token"]
-
-
-def test_remove_role_with_fallback_uses_service_token_when_user_token_missing(monkeypatch) -> None:
-    calls: list[str] = []
-
-    def _fake_remove_role(login: str, role_code: str, access_token: str) -> bool:
-        calls.append(access_token)
-        return True
-
-    monkeypatch.setattr(svc, "remove_role_from_user", _fake_remove_role)
-    monkeypatch.setattr(svc, "get_client_credentials_token", lambda: "service-token")
-
-    ok, source = svc.remove_role_from_user_with_fallback(
-        login="X4RQ",
-        role_code="CD_PAPEL_USUARIO",
-        user_access_token=None,
-    )
-
-    assert ok is True
-    assert source == "service_token"
-    assert calls == ["service-token"]
+    assert exc_info.value.status_code == 503

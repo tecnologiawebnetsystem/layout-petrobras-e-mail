@@ -8,10 +8,11 @@ import { useAuthStore } from "@/lib/stores/auth-store"
 import { validateSessionContext, initializeSessionBinding } from "@/lib/auth/session-binding"
 import { showAlert } from "@/lib/stores/alert-store"
 import { checkAnyPermission, type Permission } from "@/lib/auth/permissions"
+import { resolvePostLoginRoute } from "@/lib/auth/cav4-config"
 
 interface ProtectedRouteProps {
   children: React.ReactNode
-  allowedUserTypes: Array<"internal" | "external" | "supervisor" | "admin" | "support">
+  allowedUserTypes: Array<"internal" | "external" | "supervisor" | "admin"> 
   /**
    * Permissoes granulares exigidas (modelo RBAC CAv4).
    * Basta UMA das permissoes listadas estar presente para conceder acesso.
@@ -19,17 +20,20 @@ interface ProtectedRouteProps {
    * funciona como fallback para sessoes sem campo `permissions`.
    */
   requiredPermissions?: Permission[]
+  /**
+   * Rótulo legível da página protegida — exibido na mensagem de acesso negado.
+   * Ex: "Painel do Gestor", "Logs e Rastreamento", "Monitor de Auditoria"
+   */
+  pageLabel?: string
 }
 
-export function ProtectedRoute({ children, allowedUserTypes, requiredPermissions }: ProtectedRouteProps) {
+export function ProtectedRoute({ children, allowedUserTypes, requiredPermissions, pageLabel }: ProtectedRouteProps) {
   const { user, isAuthenticated, _hasHydrated } = useAuthStore()
   const router = useRouter()
   const [isChecking, setIsChecking] = useState(true)
-  // Evita que o useEffect execute mais de uma vez (React StrictMode / re-renders).
   const checkedRef = useRef(false)
 
   useEffect(() => {
-    // Aguarda a hidratação do store e garante execução única.
     if (!_hasHydrated || checkedRef.current) return
     checkedRef.current = true
 
@@ -41,7 +45,6 @@ export function ProtectedRoute({ children, allowedUserTypes, requiredPermissions
         "Sessão Invalidada",
         "Sua sessão foi invalidada por motivos de segurança. Por favor, faça login novamente.",
       )
-      // replace evita que o usuário volte para a página protegida com o botão "Voltar"
       router.replace("/")
       return
     }
@@ -54,20 +57,26 @@ export function ProtectedRoute({ children, allowedUserTypes, requiredPermissions
     if (user) {
       const hasRole = allowedUserTypes.includes(user.userType)
 
-      // Se há permissões granulares definidas, usa-as como critério primário.
-      // Fallback para userType quando o campo permissions ainda não existe na sessão.
       const hasAccess = requiredPermissions
         ? checkAnyPermission(user.permissions, requiredPermissions) || hasRole
         : hasRole
 
       if (!hasAccess) {
-        router.replace("/")
+        const label = pageLabel ?? "esta página"
+        showAlert.warning(
+          "Acesso não autorizado",
+          `Você não possui permissão para acessar ${label}. Caso precise de acesso, entre em contato com o administrador do sistema.`,
+        )
+        // Redireciona direto para a área do usuário, sem passar pelo AuthGate em "/\".
+        // Isso evita que o AuthGate exiba a tela "Autenticando..." enquanto valida sessão.
+        const dest = resolvePostLoginRoute(user.userType)
+        router.replace(dest)
         return
       }
     }
 
     setIsChecking(false)
-  }, [_hasHydrated, isAuthenticated, user, allowedUserTypes, requiredPermissions, router])
+  }, [_hasHydrated, isAuthenticated, user, allowedUserTypes, requiredPermissions, pageLabel, router])
 
   if (isChecking) {
     return (

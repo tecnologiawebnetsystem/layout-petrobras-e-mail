@@ -69,7 +69,8 @@ class Settings(BaseSettings):
     ca_client_id: str | None = None
     ca_client_secret: str | None = None
     ca_redirect_uri: str = "http://localhost:8080/api/v1/auth/cav4/callback"
-    ca_scopes: str = "openid profile"
+    # DMZ só suporta scope "openid" — "profile" causa rejeição (INVESTIGACAO_CAV4_DMZ.md §3.1)
+    ca_scopes: str = "openid"
     oidc_discovery_url: str | None = None
     ca_api_base_url: str | None = None
     ca_ssl_use_truststore: bool = False
@@ -119,6 +120,28 @@ class Settings(BaseSettings):
     #   False (padrão): Permissivo — login prossegue mesmo sem Graph
     #   True: Restritivo — login bloqueado se Graph indisponível
     graph_required: bool = False
+
+    # ── Retenção de logs (purge automático) ─────────────────────────────────
+    # Número de dias que os registros da tabela `audit` são mantidos.
+    # Padrão: 365 dias (1 ano). Use 0 para desabilitar o purge.
+    audit_log_retention_days: int = 365
+
+    # Número de dias que os registros da tabela `email_log` são mantidos.
+    # Padrão: 90 dias. Use 0 para desabilitar o purge.
+    email_log_retention_days: int = 90
+
+    # ── Limite de tamanho de upload ──────────────────────────────────────────
+    # Tamanho máximo por arquivo (em bytes). Aplicado no FastAPI antes do S3.
+    # 0 = sem limite imposto pelo backend (confia no proxy/S3).
+    # Padrão: 500 MB  →  500 * 1024 * 1024 = 524_288_000
+    # Para alterar sem re-deploy, defina MAX_UPLOAD_SIZE_BYTES no .env ou na
+    # Task Definition/Parameter Store.
+    # Exemplos:
+    #   MAX_UPLOAD_SIZE_BYTES=104857600   →  100 MB
+    #   MAX_UPLOAD_SIZE_BYTES=524288000   →  500 MB (padrão)
+    #   MAX_UPLOAD_SIZE_BYTES=1073741824  →  1 GB
+    #   MAX_UPLOAD_SIZE_BYTES=0           →  sem limite
+    max_upload_size_bytes: int = 524_288_000  # 500 MB
 
     @field_validator(
         "cav4_admin_role_names",
@@ -192,7 +215,7 @@ class Settings(BaseSettings):
     aws_session_token: str | None = None
 
     # Branding/Links
-    app_name: str = "Compartilhamento Seguro de Arquivos"
+    app_name: str = "Solução de Compartilhamento de Arquivos Corporativos"
     company_name: str = "Petrobras"
     support_email: str = "suporte@petrobras.com.br"
     frontend_external_portal_url: str = "http://localhost:3000"
@@ -221,7 +244,7 @@ if settings.aws_region:
 
 # Ajuste final do driver (psycopg3) e fallback dev local.
 # O validator _assemble_database_url já montou a URL completa quando possível.
-_db_url = settings.database_url or "scac-backend-dsv.petrobras.com.br"
+_db_url = settings.database_url or "scac.petrobras.com.br"
 if _db_url.startswith("postgres://"):
     _db_url = _db_url.replace("postgres://", "postgresql+psycopg://", 1)
 elif _db_url.startswith("postgresql://") and "+psycopg" not in _db_url:

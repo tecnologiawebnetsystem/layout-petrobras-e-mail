@@ -4,47 +4,18 @@ import logging
 from datetime import datetime, timedelta, UTC
 from sqlmodel import Session, select
 from sqlalchemy import or_
-from passlib.context import CryptContext
 
 from app.models.user import User, TypeUser
 from app.models.token_access import TokenAccess, TypeToken
 from app.models.share import Share, ShareStatus
 from app.services.audit_service import log_event
-from app.services.cav4_auth_service import remove_role_from_user_with_fallback
+from app.utils.crypto import hash_secret, verify_secret
 
 logger = logging.getLogger(__name__)
-
-pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 
 
 class TokenError(Exception):
     pass
-
-
-def _remove_cav4_role_on_deactivation(
-    user: User,
-    role_code: str,
-    cav4_access_token: str | None = None,
-) -> None:
-    """Remove papel CAV4 de forma resiliente, sem bloquear o fluxo principal."""
-    login = user.login_cav4 or user.employee_id
-    if not login:
-        logger.warning("Nao foi possivel remover papel %s: usuario sem login_cav4/employee_id (user_id=%s)", role_code, user.id)
-        return
-
-    removed, source = remove_role_from_user_with_fallback(
-        login=login,
-        role_code=role_code,
-        user_access_token=cav4_access_token,
-    )
-    if not removed:
-        logger.warning(
-            "Falha ao remover papel CAV4 %s do usuario=%s (login=%s, motivo=%s)",
-            role_code,
-            user.email,
-            login,
-            source,
-        )
 
 
 def deactivate_external_if_no_active_share(
@@ -150,12 +121,6 @@ def deactivate_supervisor_if_no_pending(
         user_agent=request_meta.get("ua") if request_meta else None,
     )
 
-    if remove_cav4_role:
-        _remove_cav4_role_on_deactivation(
-            supervisor,
-            role_code="CD_PAPEL_SUPERVISOR",
-            cav4_access_token=cav4_access_token,
-        )
     return True
 
 
@@ -233,12 +198,6 @@ def deactivate_internal_if_all_shares_done(
         user_agent=request_meta.get("ua") if request_meta else None,
     )
 
-    if remove_cav4_role:
-        _remove_cav4_role_on_deactivation(
-            user,
-            role_code="CD_PAPEL_USUARIO",
-            cav4_access_token=cav4_access_token,
-        )
     return True
 
 
@@ -251,15 +210,7 @@ def _generate_code_6_digit() -> str:
     return f"{random.randint(0, 999999):06d}"
 
 
-def _hash_code(codigo: str) -> str:
-    return pwd_context.hash(codigo)
 
-
-def _verify_hash(codigo: str, codigo_hash: str) -> bool:
-    return pwd_context.verify(codigo, codigo_hash)
-
-
-# Fake de envio de e-mail (apenas para visualização)
 def send_id_email(email: str, codigo: str) -> None:
     print(f"[EMAIL MOCK] Código OTP para {email}: {codigo}")
 
@@ -334,7 +285,7 @@ def issue_otp(session: Session, email: str, validity_minutes: int = 10, request_
         raise TokenError("Usuário inativo. Contate o suporte.")
 
     code = _generate_code_6_digit()
-    code_hash = _hash_code(code)
+    code_hash = hash_secret(code)
     expires_at = datetime.now(UTC) + timedelta(minutes=validity_minutes)
 
     otp = TokenAccess(
@@ -390,7 +341,7 @@ def verify_otp(
         raise TokenError("OTP expirado.")
 
     # Verificar hash
-    if not _verify_hash(code, otp.token_hash or ""):
+    if not verify_secret(code, otp.token_hash or ""):
         otp.attempts += 1
         
         if otp.attempts >= max_attempts:

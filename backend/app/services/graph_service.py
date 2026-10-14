@@ -241,3 +241,57 @@ def enrich_graph_profile_by_upn(upn: str, employee_id: str | None = None) -> dic
         result["photo_url"] = f"data:image/jpeg;base64,{base64.b64encode(photo).decode()}"
 
     return result
+
+
+def user_has_direct_reports(
+    upn: str,
+    employee_id: str | None = None,
+) -> bool:
+    """
+    Retorna True quando o usuário possui subordinados.
+
+    Utilizado para decidir automaticamente
+    entre CD_PAPEL_SUPERVISOR e CD_PAPEL_USUARIO.
+    """
+
+    if not _is_graph_configured():
+        return False
+
+    token = _get_app_token()
+
+    if not token:
+        return False
+
+    user_obj = None
+
+    sel = "id"
+
+    user_obj = _get_user(
+        token,
+        f"/users/{upn}?$select={sel}"
+    )
+
+    if not user_obj and employee_id:
+        user_obj = _get_user(
+            token,
+            f"/users?$filter=onPremisesSamAccountName eq '{employee_id}'&$select={sel}&$count=true",
+            eventual=True,
+        )
+
+    if not user_obj:
+        return False
+
+    user_id = user_obj.get("id")
+
+    if not user_id:
+        return False
+
+    reports = _get_user(
+        token,
+        f"/users/{user_id}/directReports?$select=id"
+    )
+
+    if not reports:
+        return False
+
+    return bool(reports.get("value"))

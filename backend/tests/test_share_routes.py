@@ -150,3 +150,56 @@ class TestCancelShare:
 
         response = authed_client.delete(f"/api/v1/shares/{share.id}")
         assert response.status_code in (200, 204)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Testes de segurança: POST /shares/create (multipart)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestCreateShareWithUploadSecurity:
+    """Garante que POST /shares/create exige autenticação (guard adicionado em 2026-08-10)."""
+
+    def test_falha_sem_autenticacao(self, client):
+        # Sem header Authorization o endpoint deve recusar com 401/403.
+        # Antes da correção de segurança, retornava 201 — teste documenta o fix.
+        import json
+
+        payload = json.dumps({
+            "area_id": None,
+            "external_email": "atacante@example.com",
+            "expiration_hours": 24,
+            "name": "payload de ataque",
+            "consumption_policy": "apos_todos",
+            "file_ids": [],
+        })
+        response = client.post(
+            "/api/v1/shares/create",
+            data={"payload": payload},
+        )
+        assert response.status_code in (401, 403), (
+            f"Esperado 401 ou 403, mas retornou {response.status_code}. "
+            "Endpoint /shares/create deve exigir autenticação."
+        )
+
+    def test_cria_share_com_autenticacao_valida(self, authed_client):
+        # Com autenticação válida o endpoint deve processar normalmente.
+        # O share pode falhar por outros motivos (ex: S3) mas não por auth.
+        import json
+
+        payload = json.dumps({
+            "area_id": None,
+            "external_email": "destinatario@example.com",
+            "expiration_hours": 48,
+            "name": "Teste de share com upload",
+            "consumption_policy": "apos_todos",
+            "file_ids": [],
+        })
+        response = authed_client.post(
+            "/api/v1/shares/create",
+            data={"payload": payload},
+        )
+        # 201 = criado com sucesso; 400/422/502 = erro de negócio (não auth)
+        # O importante é NÃO retornar 401 ou 403
+        assert response.status_code != 401 and response.status_code != 403, (
+            f"Autenticação válida foi recusada com {response.status_code}."
+        )

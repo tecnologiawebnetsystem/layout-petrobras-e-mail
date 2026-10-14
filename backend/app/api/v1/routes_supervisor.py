@@ -12,7 +12,7 @@ import shutil
 import os
 
 from app.db.session import get_session
-from app.utils.authz import require_supervisor, get_current_user, require_permission
+from app.utils.authz import require_permission
 from app.services.token_service import (
     deactivate_external_if_no_active_share,
     deactivate_supervisor_if_no_pending,
@@ -21,19 +21,18 @@ from app.services.token_service import (
 from app.models.area import SharedArea
 from app.models.areasupervisors import AreaSupervisor
 from app.models.share import Share, ShareStatus
-from app.models.user import User, TypeUser
+from app.models.user import User
 from app.models.share_file import ShareFile
 from app.models.restricted_file import RestrictedFile
 from app.models.email_log import EmailLog
 from app.services.audit_service import log_event
 from app.utils.csv_export import build_csv_response, parse_columns, EXPORT_MAX_ROWS
-from app.services.s3_service import delete_object, S3ServiceError, get_s3_object_stream, generate_presigned_get, S3ObjectNotFound
+from app.services.s3_service import delete_object, S3ServiceError, get_s3_object_stream
 from app.core.config import settings
 from app.services.email_service import (
     send_share_approved_external_email,
     send_share_approved_requester_email,
     send_share_rejected_requester_email,
-    send_supervisor_approval_request_email,
 )
 import logging
 logger = logging.getLogger(__name__)

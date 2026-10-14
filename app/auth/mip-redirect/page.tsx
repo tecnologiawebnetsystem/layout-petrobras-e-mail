@@ -1,60 +1,46 @@
 "use client";
 
 /**
- * /auth/mip-redirect
+ * Página de redirect dedicada ao popup MIP (MSAL v5).
  *
- * Página mínima que serve como redirectUri do popup MSAL para autenticação MIP.
- *
- * Fluxo:
- *  1. acquireTokenPopup() abre popup → Microsoft → redireciona aqui com ?code=...
- *  2. MSAL nesta página chama handleRedirectPromise()
- *  3. Token é armazenado no sessionStorage
- *  4. MSAL fecha o popup e resolve a Promise na janela pai
- *  5. O usuário nunca vê esta página — ela abre e fecha em frações de segundo
+ * Azure AD redireciona aqui com o authorization code. A função
+ * broadcastResponseToMainFrame() transmite a resposta para a janela pai
+ * via BroadcastChannel e fecha o popup automaticamente.
  */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { broadcastResponseToMainFrame } from "@azure/msal-browser/redirect-bridge";
 
 export default function MipRedirectPage() {
+  const [error, setError] = useState<string | null>(null);
+  const [isMounted, setIsMounted] = useState(false);
+
   useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isMounted) return;
+
     const handle = async () => {
       try {
-        // Import dinâmico para garantir execução apenas no cliente
-        const [{ PublicClientApplication }, { getClientEnv }] = await Promise.all([
-          import("@azure/msal-browser"),
-          import("@/lib/env"),
-        ]);
-
-        const clientId = getClientEnv("NEXT_PUBLIC_MIP_CLIENT_ID");
-        const tenantId = getClientEnv("NEXT_PUBLIC_MIP_TENANT_ID");
-
-        if (!clientId || !tenantId) return;
-
-        // Instância local apenas para processar o redirect — não é o singleton do msal-aip.ts
-        const app = new PublicClientApplication({
-          auth: {
-            clientId,
-            authority: `https://login.microsoftonline.com/${tenantId}`,
-            // Deve coincidir EXATAMENTE com o redirectUri configurado em msal-aip.ts
-            redirectUri: `${window.location.origin}/auth/mip-redirect`,
-          },
-          cache: { cacheLocation: "sessionStorage" },
-        });
-
-        await app.initialize();
-
-        // handleRedirectPromise detecta o ?code= na URL, troca pelo token,
-        // armazena no cache e fecha o popup automaticamente.
-        await app.handleRedirectPromise();
-      } catch {
-        // Erros aqui são silenciosos — o popup fecha normalmente
-        // e a janela pai receberá o erro via acquireTokenPopup rejection
+        await broadcastResponseToMainFrame();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
       }
     };
 
     handle();
-  }, []);
+  }, [isMounted]);
 
-  // Página intencionalmente em branco — usuário nunca a vê
-  return null;
+  if (!isMounted) return null;
+
+  if (!error) return null;
+
+  return (
+    <div style={{ padding: "20px", fontFamily: "monospace", fontSize: "12px", color: "red" }}>
+      <strong>Erro na autenticação MIP:</strong>
+      <pre style={{ marginTop: "8px", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{error}</pre>
+    </div>
+  );
 }

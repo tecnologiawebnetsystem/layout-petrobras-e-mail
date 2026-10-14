@@ -1,17 +1,26 @@
 # ponto de entrada da aplicacao
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.db.init_db import init_db
+# init_db desabilitado: criação de tabelas gerenciada por repositório externo (deploydb).
+# from app.db.init_db import init_db
+
 from fastapi.responses import FileResponse
 from pathlib import Path
 import os
+import re
+
+# Whitelist de segmentos de chave/arquivo aceitos no download local (sem "/", "\" ou "..").
+_SAFE_KEY_SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,254}")
+# Limites para impedir DoS via range nao validado (loop sobre segmentos da key).
+_MAX_KEY_LENGTH = 1024
+_MAX_KEY_SEGMENTS = 32
 
 # Rotas existentes
 from app.api.v1 import (
     routes_cav4_auth,
     routes_external,
-    routes_external_auth,
     routes_files,
     routes_internal_auth,
     routes_users,
@@ -21,7 +30,6 @@ from app.api.v1 import (
     routes_audit,
     routes_notifications,
     routes_download,
-    routes_auth,
     routes_emails,
     routes_admin,
     routes_mip_auth,
@@ -34,10 +42,17 @@ _docs_url    = "/docs"    if settings.debug else None
 _redoc_url   = "/redoc"   if settings.debug else None
 _openapi_url = "/openapi.json" if settings.debug else None
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Inicializa recursos na subida e libera na descida do servidor."""
+    # init_db() desabilitado: criação de tabelas gerenciada por repositório externo (deploydb).
+    # init_db()
+    yield
+
 app = FastAPI(
-    title="Solução de Compartilhamento Seguro de Arquivos Confidenciais - Petrobras",
+    title="Solução de Compartilhamento Seguro de Arquivos Corporativos - Petrobras",
     description="""
-## Solução de Compartilhamento Seguro de Arquivos Confidenciais (CSAC)
+## Solução de Compartilhamento Seguro de Arquivos Corporativos (CSAC)
 
 API RESTful para compartilhamento seguro de arquivos da Petrobras com usuários externos.
 
@@ -93,7 +108,7 @@ API RESTful para compartilhamento seguro de arquivos da Petrobras com usuários 
     docs_url=_docs_url,
     redoc_url=_redoc_url,
     openapi_url=_openapi_url,
-    lifespan=None
+    lifespan=lifespan,
 )
 
 # ── CORS ─────────────────────────────────────────────────────────────────────
@@ -110,6 +125,7 @@ if not _allow_origins:
             "http://localhost:3000",
             "http://127.0.0.1:3000",
             "http://localhost:8080",
+            "http://127.0.0.1:8080",
         ]
     else:
         import logging as _logging
@@ -122,9 +138,9 @@ if not _allow_origins:
 # Em produção, defina CORS_ALLOW_ORIGINS explicitamente para controle total.
 _petrobras_origins = [
     "https://scac-dsv.petrobras.com.br",   # Desenvolvimento
+    "https://scac-hmg.petrobras.com.br",   # Homologação
     "https://scac-tst.petrobras.com.br",   # Teste
     "https://scac.petrobras.com.br",       # Produção
-    # hmg (homologação) adicionado quando o ambiente subir
 ]
 for _o in _petrobras_origins:
     if _o not in _allow_origins:
@@ -137,11 +153,6 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Forwarded-For", "User-Agent"],
 )
-
-
-@app.on_event("startup")
-def on_startup():
-    init_db()
 
 
 # Middleware simples de logging
@@ -167,17 +178,15 @@ app.include_router(routes_notifications.router, prefix=prefix_v1, tags=["Notific
 app.include_router(routes_download.router, prefix=prefix_v1, tags=["Download"])
 
 # Rotas de autenticacao externa
+app.include_router(routes_external.router_auth, prefix=prefix_v1, tags=["Auth / External"])
 app.include_router(routes_external.router, prefix=prefix_v1, tags=["External"])
-app.include_router(routes_external_auth.router, prefix=prefix_v1, tags=["Auth / External"])
-
-# Rotas de autenticacao unificadas
-app.include_router(routes_auth.router, prefix=prefix_v1, tags=["Auth"])
 
 # Rotas de emails
 app.include_router(routes_emails.router, prefix=prefix_v1, tags=["Emails"])
 
-# Rotas de Login (legado - auth local e interno)
-app.include_router(routes_internal_auth.router, prefix=prefix_v1)
+# Rotas de Login local (dev) + refresh de token
+app.include_router(routes_internal_auth.router_local, prefix=prefix_v1, tags=["Auth / Local"])
+app.include_router(routes_internal_auth.router, prefix=prefix_v1, tags=["Auth / Internal"])
 
 # Auth CAv4 (OIDC)
 app.include_router(routes_cav4_auth.router, prefix=prefix_v1, tags=["Auth / CAv4"])
@@ -199,24 +208,43 @@ def mock_upload(key: str, expires_in: int = 3600):
 def mock_download(key: str, filename: str = ""):
     """Serve arquivo do disco local (apenas quando STORAGE_PROVIDER=local)."""
     import urllib.parse
+    from fastapi import HTTPException
+
     if settings.storage_provider != "local":
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="Endpoint disponivel apenas em modo local.")
+
+    # Limita o tamanho da entrada antes de qualquer iteracao (evita DoS por range nao validado).
+    if len(key) > _MAX_KEY_LENGTH:
+        raise HTTPException(status_code=400, detail="Chave de arquivo invalida.")
 
     # key pode vir URL-encoded
     decoded_key = urllib.parse.unquote(key)
     # Normaliza separadores (Windows pode gravar \ em chaves antigas)
     decoded_key = decoded_key.replace("\\", "/")
 
-    file_path = Path(decoded_key)
-    if not file_path.is_absolute():
-        file_path = Path("./storage") / decoded_key
+    # Whitelist: apenas segmentos alfanumericos simples, sem caminhos absolutos nem "..".
+    segments = [s for s in decoded_key.split("/") if s not in ("", ".")]
+    if not segments or len(segments) > _MAX_KEY_SEGMENTS or not all(
+        _SAFE_KEY_SEGMENT.fullmatch(s) for s in segments
+    ):
+        raise HTTPException(status_code=400, detail="Chave de arquivo invalida.")
 
-    if not file_path.exists() or not file_path.is_file():
-        from fastapi import HTTPException
-        raise HTTPException(status_code=404, detail=f"Arquivo nao encontrado: {decoded_key}")
+    base_dir = Path("./storage").resolve()
+    file_path = base_dir.joinpath(*segments).resolve()
 
-    download_name = filename or file_path.name
+    # Canonicalizacao: garante que o caminho final permanece dentro de ./storage
+    if not file_path.is_relative_to(base_dir):
+        raise HTTPException(status_code=400, detail="Chave de arquivo invalida.")
+
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Arquivo nao encontrado.")
+
+    # filename (entrada do usuario) so e aceito se casar com a whitelist; nunca
+    # e usado para montar caminhos - serve apenas o Content-Disposition da resposta.
+    download_name = file_path.name
+    if filename and _SAFE_KEY_SEGMENT.fullmatch(filename):
+        download_name = filename
+
     return FileResponse(path=str(file_path), filename=download_name)
 
 @app.get(prefix_v1)

@@ -6,7 +6,9 @@ using Microsoft.Extensions.Options;
 using MipSdkWorker.Contracts;
 using MipSdkWorker.Options;
 using MipSdkWorker.Services.Auth;
+using System.Globalization;
 using System.IO.Compression;
+using System.Text;
 using System.Xml.Linq;
 
 namespace MipSdkWorker.Services;
@@ -488,7 +490,7 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
 
         if (targetLabel == null)
         {
-            var labelList = string.Join(", ", labels.Select(l => $"{l.Name}({l.Id})"));
+            var labelList = DescribeLabels(labels);
             throw new InvalidOperationException(
                 $"Rótulo '{request.TargetLabelImmutableId}' não encontrado na política do tenant. " +
                 $"Labels disponíveis: {labelList}. " +
@@ -537,7 +539,13 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
         return result;
     }
 
+    // Resolve por ImmutableId (GUID) e, como fallback, por nome do rótulo ou
+    // caminho "Pai\\Sublabel" — sublabels (ex.: Confidencial\Público externo) inclusos.
     private static Microsoft.InformationProtection.Label? FindLabelById(
+        IEnumerable<Microsoft.InformationProtection.Label> labels, string id)
+        => FindLabelByIdCore(labels, id) ?? FindLabelByName(labels, id, null);
+
+    private static Microsoft.InformationProtection.Label? FindLabelByIdCore(
         IEnumerable<Microsoft.InformationProtection.Label> labels, string id)
     {
         foreach (var label in labels)
@@ -547,11 +555,61 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
             // Busca recursiva em sublabels
             if (label.Children?.Count > 0)
             {
-                var found = FindLabelById(label.Children, id);
+                var found = FindLabelByIdCore(label.Children, id);
                 if (found != null) return found;
             }
         }
         return null;
+    }
+
+    private static Microsoft.InformationProtection.Label? FindLabelByName(
+        IEnumerable<Microsoft.InformationProtection.Label> labels, string name, string? parentPath)
+    {
+        var wanted = NormalizeLabelName(name);
+
+        foreach (var label in labels)
+        {
+            var path = parentPath == null ? label.Name : $"{parentPath}\\{label.Name}";
+
+            if (NormalizeLabelName(label.Name) == wanted || NormalizeLabelName(path) == wanted)
+                return label;
+
+            if (label.Children?.Count > 0)
+            {
+                var found = FindLabelByName(label.Children, name, path);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    // Remove diacriticos e caixa para tolerar "Publico externo" vs "Público Externo".
+    private static string NormalizeLabelName(string value)
+    {
+        var decomposed = value.Trim().Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(decomposed.Length);
+
+        foreach (var c in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                sb.Append(c);
+        }
+
+        return sb.ToString().Normalize(NormalizationForm.FormC).ToLowerInvariant();
+    }
+
+    private static string DescribeLabels(
+        IEnumerable<Microsoft.InformationProtection.Label> labels, string? parentPath = null)
+    {
+        var items = new List<string>();
+        foreach (var label in labels)
+        {
+            var path = parentPath == null ? label.Name : $"{parentPath}\\{label.Name}";
+            items.Add($"{path}({label.Id})");
+            if (label.Children?.Count > 0)
+                items.Add(DescribeLabels(label.Children, path));
+        }
+        return string.Join(", ", items);
     }
 
     // =========================================================================
@@ -648,7 +706,7 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
 
             if (targetLabel == null)
             {
-                var labelList = string.Join(", ", labels.Select(l => $"{l.Name}({l.Id})"));
+                var labelList = DescribeLabels(labels);
                 throw new InvalidOperationException(
                     $"Rótulo '{request.TargetLabelImmutableId}' não encontrado na política do usuário. " +
                     $"Labels disponíveis: {labelList}");
@@ -871,7 +929,6 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
             using (var outputZip = new ZipArchive(outputMs, ZipArchiveMode.Create, leaveOpen: true))
             {
                 bool relsPatched = false;
-                bool ctPatched   = false;
 
                 foreach (var entry in inputZip.Entries)
                 {
@@ -889,7 +946,6 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
                     {
                         var xml = new StreamReader(inStream, System.Text.Encoding.UTF8).ReadToEnd();
                         _WriteUtf8(outStream, _PatchContentTypesWithCustomXml(xml, itemNumber));
-                        ctPatched = true;
                     }
                     else
                     {
@@ -905,13 +961,11 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
                     _WriteUtf8(s, _CreateMinimalDocRels(itemNumber));
                 }
 
-                _ = ctPatched; // [Content_Types].xml sempre existe em OOXML válido
-
                 // Três novos arquivos: item + itemProps + rels do item
                 _AddZipEntry(outputZip, $"customXml/item{itemNumber}.xml",
                     _BuildMipLabelItemXml(labelId, tenantId));
                 _AddZipEntry(outputZip, $"customXml/itemProps{itemNumber}.xml",
-                    _BuildMipLabelPropsXml(itemNumber));
+                    _BuildMipLabelPropsXml());
                 _AddZipEntry(outputZip, $"customXml/_rels/item{itemNumber}.xml.rels",
                     _BuildCustomXmlItemRels(itemNumber));
             }
@@ -992,7 +1046,7 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
         $"          siteId=\"{tenantId}\"\n" +
         $"          actionId=\"{Guid.NewGuid():D}\"/>";
 
-    private static string _BuildMipLabelPropsXml(int n) =>
+    private static string _BuildMipLabelPropsXml() =>
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" +
         $"<ds:datastoreItem ds:itemID=\"{{{Guid.NewGuid():D}}}\" " +
         "xmlns:ds=\"http://schemas.openxmlformats.org/officeDocument/2006/customXml\">\n" +
@@ -1035,13 +1089,11 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
         using var outputMs = new MemoryStream();
 
         HashSet<string> mipParts;
-        List<ZipArchiveEntry> entries;
 
         // Primeira passagem: descobre as parts MIP a remover
         using (var zip = new ZipArchive(inputMs, ZipArchiveMode.Read, leaveOpen: true))
         {
             mipParts = FindMipPartsInZip(zip);
-            entries  = zip.Entries.ToList(); // guarda referência à listagem
         }
 
         if (mipParts.Count == 0)
@@ -1200,11 +1252,8 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
         // Preserva apenas o primeiro caractere do local-part + domínio
         var local  = email[..atIndex];
         var domain = email[atIndex..];
-        var masked = local.Length == 1
-            ? $"{local[0]}***{domain}"
-            : $"{local[0]}***{domain}";
 
-        return masked;
+        return $"{local[0]}***{domain}";
     }
 
     // =========================================================================

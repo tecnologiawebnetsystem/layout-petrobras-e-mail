@@ -46,7 +46,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: "Solução de Compartilhamento de Arquivos Confidenciais",
+    default: "Solução de Compartilhamento de Arquivos Corporativos",
     template: "%s | CSAC",
   },
   description:
@@ -71,7 +71,7 @@ export const metadata: Metadata = {
     locale: "pt_BR",
     url: "https://transfer.petrobras.com.br",
     siteName: "CSAC",
-    title: "Solução de Compartilhamento de Arquivos Confidenciais",
+    title: "Solução de Compartilhamento de Arquivos Corporativos",
     description:
       "Sistema corporativo de transferência segura de arquivos para destinatários externos com aprovação supervisionada e auditoria completa.",
   },
