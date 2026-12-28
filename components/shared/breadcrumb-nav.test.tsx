@@ -16,7 +16,9 @@ it("mostra so o icone de casa seguido do titulo da pagina", () => {
     <BreadcrumbNav items={[{ label: "Meus Compartilhamentos" }]} dashboardLink="/upload" />,
   )
 
-  expect(screen.getByRole("button", { name: "Ir para Início" })).toBeTruthy()
+  const homeButton = screen.getByRole("button", { name: "Ir para Início" })
+  expect(homeButton).toBeTruthy()
+  expect(homeButton.className).toContain("cursor-pointer")
   expect(screen.getAllByRole("button")).toHaveLength(1)
   expect(container.textContent).not.toMatch(/in[ií]cio/i)
   expect(screen.getByText("Meus Compartilhamentos")).toBeTruthy()
