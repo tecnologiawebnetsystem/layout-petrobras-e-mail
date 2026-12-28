@@ -96,19 +96,9 @@ export function AppSidebar() {
       <aside
         aria-label="Painel de navegação"
         data-collapsed={collapsed}
-        className="fixed inset-y-0 left-0 z-50 hidden flex-col border-r border-border/60 bg-sidebar text-sidebar-foreground shadow-sm transition-[width] duration-200 ease-out md:flex"
+        className="fixed bottom-0 left-0 top-[var(--app-header-height)] z-40 hidden flex-col border-r border-border/60 bg-sidebar text-sidebar-foreground shadow-sm transition-[width] duration-200 ease-out md:flex"
         style={{ width: collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED }}
       >
-        {/* Faixa tricolor Petrobras: verde, amarelo e azul */}
-        <div
-          aria-hidden="true"
-          className="h-1.5 w-full shrink-0"
-          style={{
-            background:
-              "linear-gradient(90deg, #00a859 0% 40%, #fdb913 40% 60%, #003f7f 60% 100%)",
-          }}
-        />
-
         <div
           className={cn(
             "flex items-center gap-2 pb-3 pt-4",
