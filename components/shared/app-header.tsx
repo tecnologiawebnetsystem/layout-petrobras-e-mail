@@ -67,8 +67,18 @@ export function AppHeader({ subtitle }: AppHeaderProps) {
   }
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 shadow-sm">
-      <div className="container flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
+    <>
+      <header className="fixed inset-x-0 top-0 z-50 flex h-[var(--app-header-height)] w-full flex-col border-b border-border/40 bg-background/95 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/85">
+        {/* Faixa tricolor Petrobras: verde, amarelo e azul */}
+        <div
+          aria-hidden="true"
+          className="h-1.5 w-full shrink-0"
+          style={{
+            background:
+              "linear-gradient(90deg, #00a859 0% 40%, #fdb913 40% 60%, #003f7f 60% 100%)",
+          }}
+        />
+        <div className="container flex h-16 flex-1 items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-shrink-0">
           <PetrobrasLogo size="sm" showText={false} />
           {subtitle && (
@@ -313,7 +323,10 @@ export function AppHeader({ subtitle }: AppHeaderProps) {
             </Sheet>
           </div>
         </TooltipProvider>
-      </div>
-    </header>
+        </div>
+      </header>
+      {/* Reserva o espaço do cabeçalho fixo para o conteúdo da página */}
+      <div aria-hidden="true" className="h-[var(--app-header-height)]" />
+    </>
   )
 }
