@@ -102,15 +102,16 @@ export function AppSidebar() {
         <div
           className={cn(
             "flex items-center gap-2 pb-3 pt-4",
-            collapsed ? "justify-center px-2" : "justify-between px-4",
+            collapsed ? "justify-center px-2" : "px-2",
           )}
         >
+          {!collapsed && <div aria-hidden="true" className="h-10 w-10 shrink-0" />}
           {!collapsed && (
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold leading-tight text-foreground">
+            <div className="min-w-0 flex-1 text-center">
+              <p className="truncate text-sm font-bold leading-tight text-[var(--petrobras-green)]">
                 Compartilhamento
               </p>
-              <p className="truncate text-[11px] font-medium leading-tight text-muted-foreground">
+              <p className="truncate text-[10px] font-semibold uppercase leading-tight tracking-wider text-[var(--petrobras-blue)] dark:text-[var(--petrobras-blue-light)]">
                 Seguro de Arquivos
               </p>
             </div>

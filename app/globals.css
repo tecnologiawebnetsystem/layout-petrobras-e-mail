@@ -75,6 +75,9 @@
   --sidebar-border: oklch(0.269 0 0);
   --sidebar-ring: oklch(0.439 0 0);
 
+  /* Azul institucional clareado para manter contraste sobre fundos escuros */
+  --petrobras-blue-light: #6ea8e0;
+
   /* Adicionando variáveis de gráficos para tema escuro */
   --chart-1: #00a859;
   --chart-2: #0055aa;
