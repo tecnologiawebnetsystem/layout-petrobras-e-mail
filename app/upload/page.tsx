@@ -379,10 +379,7 @@ export default function UploadPage() {
 
         <main className="container mx-auto px-4 py-6 max-w-7xl pb-20">
           <BreadcrumbNav
-            items={[
-              { label: "Inicio", href: "/upload" },
-              { label: "Upload de Arquivos" },
-            ]}
+            items={[{ label: "Upload de Arquivos" }]}
             dashboardLink="/upload"
           />
 
