@@ -4,7 +4,6 @@ import type React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react"
-import { PetrobrasLogo } from "@/components/ui/petrobras-logo"
 import {
   Tooltip,
   TooltipContent,
@@ -112,11 +111,10 @@ export function AppSidebar() {
 
         <div
           className={cn(
-            "flex items-center gap-3 pb-3 pt-4",
-            collapsed ? "justify-center px-2" : "px-4",
+            "flex items-center gap-2 pb-3 pt-4",
+            collapsed ? "justify-center px-2" : "justify-between px-4",
           )}
         >
-          <PetrobrasLogo size="sm" />
           {!collapsed && (
             <div className="min-w-0">
               <p className="truncate text-sm font-bold leading-tight text-foreground">
@@ -127,6 +125,32 @@ export function AppSidebar() {
               </p>
             </div>
           )}
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={toggle}
+                aria-expanded={!collapsed}
+                aria-label={
+                  collapsed ? "Expandir menu de navegação" : "Recolher menu de navegação"
+                }
+                className={cn(
+                  "flex shrink-0 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                  collapsed ? "h-11 w-11" : "h-10 w-10",
+                )}
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose className="h-5 w-5" aria-hidden="true" />
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side={collapsed ? "right" : "bottom"}>
+              {collapsed ? "Expandir menu" : "Recolher menu"}
+            </TooltipContent>
+          </Tooltip>
         </div>
 
         <nav aria-label="Módulos" className="flex-1 overflow-y-auto px-3 py-2">
@@ -148,7 +172,7 @@ export function AppSidebar() {
           </ul>
         </nav>
 
-        <div className="space-y-2 border-t border-border/60 p-3">
+        <div className="border-t border-border/60 p-3">
           <div
             className={cn(
               "flex items-center rounded-xl bg-muted/60 text-xs font-semibold text-muted-foreground",
@@ -160,26 +184,6 @@ export function AppSidebar() {
             {!collapsed && <span className="truncate">Perfil: {theme.label}</span>}
             {collapsed && <span className="sr-only">Perfil: {theme.label}</span>}
           </div>
-
-          <button
-            type="button"
-            onClick={toggle}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? "Expandir menu de navegação" : "Recolher menu de navegação"}
-            className={cn(
-              "flex cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-              collapsed ? "h-11 w-11" : "min-h-11 w-full px-3 py-2.5",
-            )}
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <>
-                <PanelLeftClose className="h-5 w-5" aria-hidden="true" />
-                <span>Recolher menu</span>
-              </>
-            )}
-          </button>
         </div>
       </aside>
     </TooltipProvider>
