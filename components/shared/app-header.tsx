@@ -1,6 +1,6 @@
 "use client"
 
-import { LogOut, Moon, Sun, Menu, Building2, MapPin, User, Briefcase, ShieldAlert, Eye } from "lucide-react"
+import { LogOut, Moon, Sun, Menu, Building2, MapPin, User } from "lucide-react"
 import { PetrobrasLogo } from "@/components/ui/petrobras-logo"
 import { Button } from "@/components/ui/button"
 import {
@@ -19,81 +19,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { useState } from "react"
 import { getNavItems } from "@/lib/auth/nav-items"
+import { getProfileTheme } from "@/lib/auth/profile-theme"
 import { cn } from "@/lib/utils"
-
-// ─── Tema por perfil ──────────────────────────────────────────────────────────
-// Cores institucionais Petrobras:
-//   Verde   #00A859 / dark #008A48
-//   Amarelo #2F4F4F / dark #2F4F4F
-//   Azul    #003F7F / dark #0055AA
-
-type ProfileTheme = {
-  label: string
-  Icon: React.ElementType
-  /** Estilo inline do cabeçalho gradiente */
-  headerStyle: React.CSSProperties
-  /** Classes Tailwind para anel do avatar */
-  avatarRingClass: string
-  /** Estilo inline do anel do avatar (cor) */
-  avatarRingStyle: React.CSSProperties
-  /** Classes Tailwind para item ativo */
-  activeClass: string
-  /** Estilo inline para texto/bg ativo */
-  activeStyle: React.CSSProperties
-  /** Classes Tailwind para hover dos itens */
-  hoverClass: string
-  /** Cor inline do ponto indicador */
-  dotStyle: React.CSSProperties
-  /** Texto da badge de label (cor inline) */
-  badgeStyle: React.CSSProperties
-}
-
-function getProfileTheme(userType: string | undefined): ProfileTheme {
-  switch (userType) {
-    case "supervisor":
-      // Gestor → #2F4F4F (dark slate green)
-      return {
-        label: "Gestor",
-        Icon: ShieldAlert,
-        headerStyle: { background: "linear-gradient(135deg, #1e3535 0%, #2f4f4f 55%, #3d6666 100%)" },
-        avatarRingClass: "ring-2 ring-offset-1",
-        avatarRingStyle: { "--tw-ring-color": "#2f4f4f" } as React.CSSProperties,
-        activeClass: "font-semibold",
-        activeStyle: { backgroundColor: "rgba(47,79,79,0.10)", color: "#1e3535" },
-        hoverClass: "transition-all duration-150",
-        dotStyle: { backgroundColor: "#2f4f4f" },
-        badgeStyle: { color: "#1e3535" },
-      }
-    case "auditor":
-      // Monitor → Azul Petrobras
-      return {
-        label: "Monitor",
-        Icon: Eye,
-        headerStyle: { background: "linear-gradient(135deg, #003f7f 0%, #0055aa 55%, #1a6fbb 100%)" },
-        avatarRingClass: "ring-2 ring-offset-1",
-        avatarRingStyle: { "--tw-ring-color": "#0055aa" } as React.CSSProperties,
-        activeClass: "font-semibold",
-        activeStyle: { backgroundColor: "rgba(0,63,127,0.10)", color: "#003f7f" },
-        hoverClass: "transition-all duration-150",
-        dotStyle: { backgroundColor: "#0055aa" },
-        badgeStyle: { color: "#003f7f" },
-      }
-    default:
-      // Remetente / internal → Verde Petrobras
-      return {
-        label: "Remetente",
-        Icon: Briefcase,
-        headerStyle: { background: "linear-gradient(135deg, #008a48 0%, #00a859 55%, #00c46a 100%)" },
-        avatarRingClass: "ring-2 ring-offset-1",
-        avatarRingStyle: { "--tw-ring-color": "#00a859" } as React.CSSProperties,
-        activeClass: "font-semibold",
-        activeStyle: { backgroundColor: "rgba(0,168,89,0.10)", color: "#006636" },
-        hoverClass: "transition-all duration-150",
-        dotStyle: { backgroundColor: "#00a859" },
-        badgeStyle: { color: "#006636" },
-      }
-  }
-}
 
 interface AppHeaderProps {
   subtitle?: string
@@ -259,37 +186,6 @@ export function AppHeader({ subtitle }: AppHeaderProps) {
                         )}
                       </div>
                     </div>
-                  </div>
-                )}
-
-                {/* Itens de navegação */}
-                {navItems.length > 0 && (
-                  <div className="py-1.5 px-1">
-                    <p className="px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
-                      Navegação
-                    </p>
-                    {navItems.map((item) => {
-                      const Icon = item.icon
-                      const isActive = pathname === item.route
-                      return (
-                        <DropdownMenuItem
-                          key={item.route}
-                          onClick={() => handleNavigate(item.route)}
-                          className={cn(
-                            "flex items-center gap-2.5 cursor-pointer min-h-[40px] rounded-lg mx-1 px-3",
-                            theme.hoverClass,
-                            isActive ? theme.activeClass : "text-foreground",
-                          )}
-                          style={isActive ? theme.activeStyle : undefined}
-                        >
-                          <Icon className="h-4 w-4 flex-shrink-0" />
-                          <span className="text-sm">{item.label}</span>
-                          {isActive && (
-                            <span className="ml-auto h-2 w-2 rounded-full" style={theme.dotStyle} />
-                          )}
-                        </DropdownMenuItem>
-                      )
-                    })}
                   </div>
                 )}
 
