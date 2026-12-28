@@ -127,19 +127,17 @@ Estimativas em **pessoa-dias**, considerando um desenvolvedor familiarizado com 
 
 | ID | História | Estimativa | Dependências |
 |---|---|---:|---|
-| WTR-01 | Aprovar política, formatos e texto da marca | 2–3 d | Produto, Segurança, Privacidade e MIP |
-| WTR-02 | Criar serviço central e configurações de watermark | 3–4 d | WTR-01; escolha de bibliotecas |
-| WTR-03 | Aplicar marca visível em PDF | 3–5 d | WTR-02; amostras e política de assinatura/criptografia |
-| WTR-04 | Aplicar marca visível em imagens estáticas | 3–5 d | WTR-02; definição de formatos e metadados |
-| WTR-05 | Integrar MIP → marca → S3 com rollback e idempotência | 3–5 d | WTR-03, WTR-04 |
-| WTR-06 | Garantir cobertura dos endpoints e contratos de upload | 2–4 d | WTR-05; inventário de rotas ativas |
-| WTR-07 | Registrar estado de processamento e auditoria | 2–4 d | WTR-01, WTR-05; decisão de persistência |
-| WTR-08 | Informar transformação e falhas na jornada de upload | 1–3 d | WTR-05; decisão sobre feedback visual |
-| WTR-09 | Testar limites, segurança, qualidade e desempenho | 4–6 d | WTR-03 a WTR-08; amostras e ambiente de teste |
-| WTR-10 | Ativar gradualmente, observar métricas e preparar rollback | 2–3 d | WTR-09; aprovação operacional |
-| **Total preliminar** | **MVP PDF + imagens estáticas** | **25–42 d** | Inclui tarefas paralelizáveis; estimativa deve ser recalibrada no refinamento |
-
-**Nota de estimativa:** o total das faixas das histórias resulta em **25–42 pessoa-dias** (soma simples dos mínimos e máximos). Uma descoberta de incompatibilidade de MIP, dependência de conversão ou necessidade de preservar arquivos originais pode aumentar o esforço.
+| WTR-01 | Aprovar política, formatos e texto da marca | 1 d | Produto, Segurança, Privacidade e MIP |
+| WTR-02 | Criar serviço central e configurações de watermark | 1 d | WTR-01; escolha de bibliotecas |
+| WTR-03 | Aplicar marca visível em PDF | 1 d | WTR-02; amostras e política de assinatura/criptografia |
+| WTR-04 | Aplicar marca visível em imagens estáticas | 1 d | WTR-02; definição de formatos e metadados |
+| WTR-05 | Integrar MIP → marca → S3 com rollback e idempotência | 1 d | WTR-03, WTR-04 |
+| WTR-06 | Garantir cobertura dos endpoints e contratos de upload | 1 d | WTR-05; inventário de rotas ativas |
+| WTR-07 | Registrar estado de processamento e auditoria | 1 d | WTR-01, WTR-05; decisão de persistência |
+| WTR-08 | Informar transformação e falhas na jornada de upload | 1 d | WTR-05; decisão sobre feedback visual |
+| WTR-09 | Testar limites, segurança, qualidade e desempenho | 1 d | WTR-03 a WTR-08; amostras e ambiente de teste |
+| WTR-10 | Ativar gradualmente, observar métricas e preparar rollback | 1 d | WTR-09; aprovação operacional |
+| **Total preliminar** | **MVP PDF + imagens estáticas** | **10 d** | Inclui tarefas paralelizáveis; estimativa deve ser recalibrada no refinamento |
 
 A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar tamanho/volume máximo, concorrência, limites de latência, ambiente do worker/container, padrão de testes e política de formatos não marcáveis.
 
@@ -157,7 +155,7 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - Política de PDF assinado/criptografado e de MIP documentada.
 - Matriz de comportamento por extensão publicada e testável.
 
-**Estimativa:** 2–3 pessoa-dias.  **Bloqueia:** WTR-02, WTR-03, WTR-04.
+**Estimativa:** 1 pessoa-dias.  **Bloqueia:** WTR-02, WTR-03, WTR-04.
 
 ### WTR-02 — Implementar serviço central de watermark e configuração
 
@@ -172,7 +170,7 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - Configuração padrão não permite fallback silencioso para arquivo sem marca.
 - Testes unitários cobrem entradas inválidas e falhas.
 
-**Estimativa:** 3–4 pessoa-dias.  **Dependência:** WTR-01.
+**Estimativa:** 1 pessoa-dias.  **Dependência:** WTR-01.
 
 ### WTR-03 — Marcar PDFs
 
@@ -186,7 +184,7 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - Saída abre corretamente nos leitores aprovados e conserva conteúdo não relacionado dentro dos limites conhecidos.
 - Assinaturas digitais recebem o tratamento previamente aprovado e documentado.
 
-**Estimativa:** 3–5 pessoa-dias.  **Dependência:** WTR-02.
+**Estimativa:** 1 pessoa-dias.  **Dependência:** WTR-02.
 
 ### WTR-04 — Marcar imagens estáticas
 
@@ -200,7 +198,7 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - GIF animado é recusado ou processado segundo decisão explícita, nunca marcado parcialmente sem aviso.
 - Imagens corrompidas ou acima dos limites seguem erro controlado.
 
-**Estimativa:** 3–5 pessoa-dias.  **Dependência:** WTR-02.
+**Estimativa:** 1 pessoa-dias.  **Dependência:** WTR-02.
 
 ### WTR-05 — Integrar processamento ao fluxo central de compartilhamento
 
@@ -215,7 +213,7 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - Retry não aplica a marca duas vezes.
 - MIP e caminhos de aprovação/expiração continuam com comportamento esperado.
 
-**Estimativa:** 3–5 pessoa-dias.  **Dependências:** WTR-03, WTR-04.
+**Estimativa:** 1 pessoa-dias.  **Dependências:** WTR-03, WTR-04.
 
 ### WTR-06 — Cobrir todos os caminhos de upload
 
@@ -229,7 +227,7 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - Testes de integração demonstram que não há rota ativa que entregue o original sem marca para formatos elegíveis.
 - Contrato só aceita opções permitidas pelo servidor.
 
-**Estimativa:** 2–4 pessoa-dias.  **Dependência:** WTR-05.
+**Estimativa:** 1 pessoa-dias.  **Dependência:** WTR-05.
 
 ### WTR-07 — Registrar estado e auditoria da transformação
 
@@ -243,7 +241,7 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - Falha e sucesso ficam distinguíveis sem revelar informação sensível.
 - Migração é compatível com registros existentes e rollback planejado.
 
-**Estimativa:** 2–4 pessoa-dias.  **Dependências:** WTR-01, WTR-05.
+**Estimativa:** 1 pessoa-dias.  **Dependências:** WTR-01, WTR-05.
 
 ### WTR-08 — Comunicar transformação e erros no upload
 
@@ -257,7 +255,7 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - Nenhuma mensagem promete marca em formato fora do escopo.
 - A interface continua acessível e não perde dados do formulário após falha recuperável.
 
-**Estimativa:** 1–3 pessoa-dias.  **Dependência:** WTR-05.
+**Estimativa:** 1 pessoa-dias.  **Dependência:** WTR-05.
 
 ### WTR-09 — Validar segurança, qualidade e desempenho
 
@@ -272,7 +270,7 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - Latência e recursos medidos e aprovados por responsáveis operacionais.
 - Relatório registra casos não suportados e riscos residuais.
 
-**Estimativa:** 4–6 pessoa-dias.  **Dependências:** WTR-03 a WTR-08.
+**Estimativa:** 1 pessoa-dias.  **Dependências:** WTR-03 a WTR-08.
 
 ### WTR-10 — Ativar gradualmente e preparar rollback
 
@@ -286,7 +284,7 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - Ativação inicial tem escopo/ambiente definidos.
 - Rollback não torna arquivos já marcados indisponíveis e não reexpõe originais.
 
-**Estimativa:** 2–3 pessoa-dias.  **Dependências:** WTR-09 e aprovação operacional.
+**Estimativa:** 1 pessoa-dias.  **Dependências:** WTR-09 e aprovação operacional.
 
 ## Riscos e mitigação
 
@@ -324,8 +322,5 @@ A estimativa é ordem de grandeza, não compromisso. Para refiná-la, confirmar 
 - Qual texto exato e identidade visual serão usados?
 - A marca conterá ID opaco do compartilhamento? Haverá dado pessoal?
 - PDFs assinados digitalmente serão recusados, aceitos sem marca ou tratados como cópia derivada?
-- Quais formatos de imagem serão obrigatórios e qual será a política para GIF animado?
-- Os formatos fora do MVP podem continuar sendo compartilhados sem marca ou devem ser bloqueados?
 - O original precisa ser preservado? Quem poderá acessá-lo e por quanto tempo?
-- Qual latência adicional é aceitável e quais limites máximos de arquivo/páginas/pixels/concurrency se aplicam?
 - As estimativas devem ser convertidas para story points e recalibradas pela equipe responsável?
