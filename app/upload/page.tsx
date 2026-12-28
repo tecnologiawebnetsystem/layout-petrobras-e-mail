@@ -23,7 +23,6 @@ import { ApproverInfoCard } from "@/components/sender/approver-info-card";
 import { RecipientField } from "@/components/upload/recipient-field";
 import { ExpirationSelect } from "@/components/upload/expiration-select";
 import { MipAuthModal } from "@/components/upload/mip-auth-modal";
-import { SenderSideNavigation } from "@/components/upload/sender-side-navigation";
 
 // Tipo compartilhado para o resultado do XHR de upload
 type XhrUploadResult = {
@@ -378,22 +377,28 @@ export default function UploadPage() {
       <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
         <AppHeader subtitle="Solução de Compartilhamento de Arquivos Corporativos" />
 
-        <main className="container mx-auto grid max-w-7xl gap-6 px-4 py-6 pb-20 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-          <SenderSideNavigation />
+        <main className="container mx-auto px-4 py-6 max-w-7xl pb-20">
+          <BreadcrumbNav
+            items={[
+              { label: "Inicio", href: "/upload" },
+              { label: "Upload de Arquivos" },
+            ]}
+            dashboardLink="/upload"
+          />
 
-          <div className="min-w-0">
-            <BreadcrumbNav
-              items={[{ label: "Upload de Arquivos" }]}
-              dashboardLink="/upload"
-            />
+          <PageHeader
+            icon={Sparkles}
+            title="Remetente"
+            subtitle="Envie documentos para destinatários externos com segurança"
+          />
 
-            <PageHeader
-              icon={Sparkles}
-              title="Remetente"
-              subtitle="Envie documentos para destinatários externos com segurança"
-            />
+          <MetricsDashboard
+            {...uploadStats}
+            userType="internal"
+            files={uploadFiles}
+          />
 
-            <div className="bg-card/50 backdrop-blur-sm rounded-2xl shadow-xl border p-6 md:p-10 space-y-8 relative overflow-hidden">
+          <div className="bg-card/50 backdrop-blur-sm rounded-2xl shadow-xl border p-10 space-y-8 relative overflow-hidden mt-8">
             <form onSubmit={handleSubmit} className="space-y-7">
               <ApproverInfoCard autoApprove={user?.autoApprove} manager={user?.manager} />
 
@@ -468,13 +473,6 @@ export default function UploadPage() {
                 </div>
               </div>
             </form>
-            </div>
-
-            <MetricsDashboard
-              {...uploadStats}
-              userType="internal"
-              files={uploadFiles}
-            />
           </div>
         </main>
         <ScrollToTop />

@@ -83,7 +83,7 @@ function SupervisorPage() {
 
       <main className="container mx-auto px-4 py-6 max-w-7xl">
         <BreadcrumbNav
-          items={[{ label: "Painel do Gestor" }]}
+          items={[{ label: "Inicio", href: "/supervisor" }, { label: "Painel do Gestor" }]}
           dashboardLink="/supervisor"
         />
 

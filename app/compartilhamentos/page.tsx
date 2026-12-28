@@ -305,7 +305,14 @@ export default function CompartilhamentosPage() {
 
         <main className="container mx-auto px-4 md:px-6 py-6 md:py-8 max-w-7xl">
           <BreadcrumbNav
-            items={[{ label: "Meus Compartilhamentos" }]}
+            items={[
+              {
+                label: "Inicio",
+                href:
+                  user?.userType === "supervisor" ? "/supervisor" : "/upload",
+              },
+              { label: "Meus Compartilhamentos" },
+            ]}
             dashboardLink={
               user?.userType === "supervisor" ? "/supervisor" : "/upload"
             }

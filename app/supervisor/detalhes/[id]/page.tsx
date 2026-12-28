@@ -471,6 +471,7 @@ export default function SupervisorDetailsPage({
       <div className="container max-w-7xl mx-auto px-6 py-8">
         <BreadcrumbNav
           items={[
+            { label: "Início", href: "/supervisor" },
             { label: "Arquivos", href: "/supervisor" },
             { label: "Detalhe do Arquivo" },
           ]}
