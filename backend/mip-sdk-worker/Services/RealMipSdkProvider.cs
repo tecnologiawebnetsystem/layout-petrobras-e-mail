@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using MipSdkWorker.Contracts;
 using MipSdkWorker.Options;
 using MipSdkWorker.Services.Auth;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -23,6 +24,7 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
     private readonly ILoggerFactory _loggerFactory;
     private readonly EntraIdOptions _entraId;
     private readonly MipWorkerOptions _mipOpts;
+    private readonly NetworkDiagnosticsService _networkDiagnostics;
 
     private MipContext? _mipContext;
     private IFileProfile? _fileProfile;
@@ -40,36 +42,64 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
         ILogger<RealMipSdkProvider> logger,
         ILoggerFactory loggerFactory,
         IOptions<EntraIdOptions> entraId,
-        IOptions<MipWorkerOptions> mipOpts)
+        IOptions<MipWorkerOptions> mipOpts,
+        NetworkDiagnosticsService networkDiagnostics)
     {
         _logger = logger;
         _loggerFactory = loggerFactory;
         _entraId = entraId.Value;
         _mipOpts = mipOpts.Value;
+        _networkDiagnostics = networkDiagnostics;
     }
 
-    private async Task<T> RetryAsync<T>(Func<Task<T>> action, int retries = 3)
+    private async Task<T> RetryAsync<T>(Func<Task<T>> action, string operation, int retries = 3)
     {
         Exception? last = null;
 
         for (int i = 0; i < retries; i++)
         {
+            var attemptTimer = Stopwatch.StartNew();
             try
             {
-                return await action();
+                var result = await action();
+                _logger.LogInformation(
+                    "MIP {Operation} concluída na tentativa {Attempt}/{Max} após {ElapsedMs} ms.",
+                    operation, i + 1, retries, attemptTimer.ElapsedMilliseconds);
+                return result;
             }
-            catch (AccessDeniedException)
+            catch (AccessDeniedException ex)
             {
                 // Erro determinístico (inclui NoPermissionsException) — não adianta retentar
+                _logger.LogWarning(ex,
+                    "MIP {Operation} negada após {ElapsedMs} ms; não haverá retentativa.",
+                    operation, attemptTimer.ElapsedMilliseconds);
                 throw;
             }
-            catch (Exception ex) when (i < retries - 1)
+            catch (Exception ex)
             {
                 last = ex;
+                if (i == retries - 1)
+                {
+                    _logger.LogError(ex,
+                        "MIP {Operation} falhou definitivamente na tentativa {Attempt}/{Max} " +
+                        "após {ElapsedMs} ms. ExceptionType={ExceptionType}.",
+                        operation, i + 1, retries, attemptTimer.ElapsedMilliseconds, ex.GetType().Name);
+
+                    if (ex is NetworkException)
+                    {
+                        _ = _networkDiagnostics.RunAsync($"falha-{operation}");
+                    }
+
+                    break;
+                }
+
+                var delay = TimeSpan.FromMilliseconds(500 * (i + 1));
                 _logger.LogWarning(ex,
-                    "Tentativa {Attempt}/{Max} falhou. Aguardando antes de retentar.",
-                    i + 1, retries);
-                await Task.Delay(TimeSpan.FromMilliseconds(500 * (i + 1)));
+                    "MIP {Operation} falhou na tentativa {Attempt}/{Max} após {ElapsedMs} ms. " +
+                    "ExceptionType={ExceptionType}; nova tentativa em {DelayMs} ms.",
+                    operation, i + 1, retries, attemptTimer.ElapsedMilliseconds,
+                    ex.GetType().Name, delay.TotalMilliseconds);
+                await Task.Delay(delay);
             }
         }
 
@@ -123,9 +153,17 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
             var mipConfig = new MipConfiguration(
                 appInfo,
                 "mip_data",
-                Microsoft.InformationProtection.LogLevel.Warning,
+                _mipOpts.NetworkDiagnosticsEnabled
+                    ? Microsoft.InformationProtection.LogLevel.Info
+                    : Microsoft.InformationProtection.LogLevel.Warning,
                 false,
                 CacheStorageType.InMemory);
+
+            if (_mipOpts.NetworkDiagnosticsEnabled)
+            {
+                mipConfig.LoggerDelegateOverride =
+                    new MipSdkLoggerDelegate(_loggerFactory.CreateLogger("MipSdkWorker.MipSdk"));
+            }
 
             _mipContext = MIP.CreateMipContext(mipConfig);
 
@@ -152,7 +190,7 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
             };
 
             _fileEngine = await RetryAsync(() =>
-                _fileProfile.AddEngineAsync(engineSettings));
+                _fileProfile.AddEngineAsync(engineSettings), "FileEngine.AddEngine");
 
             _initialized = true;
             _logger.LogInformation("MIP SDK FileEngine inicializado com sucesso.");
@@ -220,7 +258,7 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
             };
 
             _policyEngine = await RetryAsync(() =>
-                _fileProfile!.AddEngineAsync(policyEngineSettings));
+                _fileProfile!.AddEngineAsync(policyEngineSettings), "PolicyEngine.AddEngine");
 
             _policyInitialized = true;
             _logger.LogInformation("MIP SDK PolicyEngine inicializado com sucesso.");
@@ -266,13 +304,17 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
         // Cria o FileHandler a partir do stream.
         // NoPermissionsException = arquivo RMS-criptografado sem direitos na SP.
         IFileHandler handler;
+        var handlerTimer = Stopwatch.StartNew();
+        _logger.LogInformation(
+            "Iniciando MIP CreateFileHandler para {FileName} ({Size} bytes). RequestCancellationRequested={CancellationRequested}.",
+            fileName, fileContent.Length, cancellationToken.IsCancellationRequested);
         try
         {
             handler = await RetryAsync(() =>
                 _fileEngine!.CreateFileHandlerAsync(
                     inputStream,
                     fileName,
-                    isAuditDiscoveryEnabled: true));
+                    isAuditDiscoveryEnabled: true), "FileEngine.CreateFileHandler");
         }
         catch (NoPermissionsException ex)
         {
@@ -282,6 +324,15 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
                 $"O arquivo '{fileName}' está protegido com criptografia RMS e não pode ser " +
                 $"processado automaticamente. Owner={ex.Owner ?? "desconhecido"}. " +
                 "Solicite ao proprietário que remova a proteção antes de fazer o upload.", ex);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "MIP CreateFileHandler falhou para {FileName} após {ElapsedMs} ms. " +
+                "ExceptionType={ExceptionType}; RequestCancellationRequested={CancellationRequested}.",
+                fileName, handlerTimer.ElapsedMilliseconds, ex.GetType().Name,
+                cancellationToken.IsCancellationRequested);
+            throw;
         }
 
         // Verifica se há proteção ou label.
@@ -387,7 +438,7 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
 
         // ── Commit ────────────────────────────────────────────────────────────
         var committed = await RetryAsync(() =>
-            handler.CommitAsync(outputStream));
+            handler.CommitAsync(outputStream), "FileHandler.Commit");
 
         if (!committed)
         {
@@ -443,7 +494,7 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
                 _policyEngine!.CreateFileHandlerAsync(
                     inputStream,
                     request.FileName,
-                    isAuditDiscoveryEnabled: true));
+                    isAuditDiscoveryEnabled: true), "PolicyEngine.CreateFileHandler");
         }
         catch (NoPermissionsException ex)
         {
@@ -527,7 +578,7 @@ public sealed class RealMipSdkProvider : IMipSdkProvider, IDisposable
         }
 
         // ── Commit ────────────────────────────────────────────────────────────
-        var committed = await RetryAsync(() => handler.CommitAsync(outputStream));
+        var committed = await RetryAsync(() => handler.CommitAsync(outputStream), "FileHandler.CommitAsUser");
         if (!committed)
             throw new InvalidOperationException($"CommitAsync retornou false para '{request.FileName}'.");
 

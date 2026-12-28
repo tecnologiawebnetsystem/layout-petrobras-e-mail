@@ -8,6 +8,8 @@ import {
 
 /** POST /api/auth/cav4/token -> POST /api/v1/auth/cav4/token */
 export async function POST(request: NextRequest) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 120_000) // 120s
   try {
     const body = await request.json()
 
@@ -18,10 +20,13 @@ export async function POST(request: NextRequest) {
         ...forwardedHeaders(request),
       },
       body: JSON.stringify(body),
+      signal: controller.signal,
     })
 
     return await handleProxyResponse(response)
   } catch (error) {
     return serverError("POST /api/v1/auth/cav4/token", error)
+  } finally {
+    clearTimeout(timeout)
   }
 }

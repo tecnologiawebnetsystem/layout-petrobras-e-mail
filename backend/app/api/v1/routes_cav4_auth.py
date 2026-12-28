@@ -1,10 +1,11 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
 import hashlib
-import secrets
 import logging
-import time
+import secrets
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
@@ -27,10 +28,11 @@ from app.services.cav4_auth_service import (
 )
 from app.services.graph_service import enrich_graph_profile_by_upn
 from app.utils.authz import get_current_user
-from app.utils.session_jwt import decode_app_jwt
+from app.utils.session_jwt import decode_app_jwt, get_session_validity
 
 from app.services.authorization_service import resolve_permissions, get_allowed_modules
 from app.services.cav4_client import cav4_client, Cav4ClientError
+from app.services.share_service import has_auto_approve_job_title
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth/cav4", tags=["Auth / CAv4"])
@@ -47,7 +49,7 @@ class CAv4TokenRequest(BaseModel):
 
 def _cleanup_pending_auth() -> None:
     """Remove registros de autenticacao pendentes expirados (state/nonce/verifier)."""
-    now = datetime.now(UTC)
+    now = datetime.now()
     expired = [k for k, v in _PENDING_AUTH.items() if v["expires_at"] < now]
     for key in expired:
         _PENDING_AUTH.pop(key, None)
@@ -105,12 +107,14 @@ def _complete_cav4_exchange(
 ) -> dict:
     """Executa fluxo completo de troca de codigo, validacao e emissao de tokens internos.
 
-    Etapas:
+    Etapas (otimizadas para DMZ, INVESTIGACAO_CAV4_DMZ.md):
     1) valida state + recupera code_verifier/nonce
     2) troca code por tokens no CAv4
     3) valida id_token e extrai user_login
-    4) consulta/mapeia roles corporativos
-    5) sincroniza usuario local e emite JWT interno
+    4) ├─ CAv4 roles (paralelo interno, 3 workers)
+       └─ Microsoft Graph (paralelo com roles, cache LRU 1h)
+    5) CAv4 resources (após roles — depende do resultado)
+    6) sincroniza usuario local e emite JWT interno
     """
     _cleanup_pending_auth()
     pending = _PENDING_AUTH.pop(state, None)
@@ -128,8 +132,6 @@ def _complete_cav4_exchange(
     if not id_token or not access_token:
         raise HTTPException(status_code=401, detail="Resposta de token do CAv4 incompleta.")
 
-    # Passa expected_nonce diretamente — validate_cav4_id_token já faz a checagem
-    # e lança HTTPException 401 caso o nonce divergir (previne replay attacks).
     claims = validate_cav4_id_token(id_token, expected_nonce=expected_nonce)
 
     user_login = extract_user_login(claims)
@@ -138,8 +140,34 @@ def _complete_cav4_exchange(
     if not user_login:
         raise HTTPException(status_code=401, detail="Nao foi possivel extrair user_login.")
 
-    # ── Resolução de papéis via endpoint direto do CAv4 ──────────────────────
-    access_info = resolve_roles_from_cav4(login=user_login, access_token=access_token)
+    access_info_future: Any = None
+    graph_info_future: Any = None
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        access_info_future = executor.submit(
+            resolve_roles_from_cav4, login=user_login, access_token=access_token
+        )
+        graph_info_future = executor.submit(
+            enrich_graph_profile_by_upn, email, employee_id=user_login
+        )
+
+        # Aguarda roles primeiro (bloqueante para autorização)
+        try:
+            access_info = access_info_future.result(timeout=30)
+        except HTTPException:
+            raise
+        except TimeoutError:
+            logger.error("TIMEOUT em resolve_roles_from_cav4 (login=%s)", user_login)
+            raise HTTPException(
+                status_code=503,
+                detail="Serviço de autorização CAv4 indisponível (timeout).",
+            )
+        except Exception as exc:
+            logger.exception("Falha inesperada em resolve_roles_from_cav4: %s", exc)
+            raise HTTPException(
+                status_code=503,
+                detail="Serviço de autorização CAv4 indisponível.",
+            )
 
     if not access_info["authorized"]:
         logger.warning("LOGIN_NEGADO: usuario sem papel SCAC login=%s", user_login)
@@ -147,57 +175,24 @@ def _complete_cav4_exchange(
             status_code=403,
             detail="Acesso negado: usuário sem papel SCAC no CAv4.",
         )
-    # ─────────────────────────────────────────────────────────────────────────
 
-    role = access_info["role"]
-    all_roles = access_info.get("all_roles") or [role]
-    permissions = []
-
-    max_attempts = 1
-    for attempt in range(max_attempts):
-        try:
-
-            permissions = cav4_client.get_user_resources(
-                token=access_token,
-                user_login=user_login,
-            )
-
-            logger.info(
-                "PERMISSIONS_VINDAS_CAV4 tentativa=%s role=%s permissions=%s",
-                attempt + 1,
-                role,
-                permissions,
-            )
-
-            if not permissions:
-                # CAv4 respondeu OK mas sem resources — aplica fallback local
-                # acumulativo considerando todos os papéis do usuário.
-                logger.warning(
-                    "CAV4_RESOURCES_VAZIO login=%s all_roles=%s — aplicando fallback local",
-                    user_login, all_roles,
-                )
-                permissions = resolve_permissions(all_roles)
-
-            break
-
-        except Cav4ClientError as e:
-
-            logger.warning(
-                "Falha ao obter resources do CAV4. "
-                "Aplicando fallback local. erro=%s",
-                str(e)
-            )
-            permissions = resolve_permissions(all_roles)
-            break
-    """ email = _resolve_email(claims, user_login)
-    name = (claims.get("name") or user_login).strip() """
-    # ── Enriquecimento de perfil via Microsoft Graph ─────────────────────────
-    # Busca cargo, departamento, gestor e foto usando a matrícula CAv4 (user_login)
-    # como onPremisesSamAccountName — estratégia validada para usuários Petrobras.
-    # Retorna dict com Nones se Graph não estiver configurado ou falhar,
-    # sem bloquear o login (a menos que GRAPH_REQUIRED=true).
+    # Aguarda Graph (já pode ter terminado enquanto roles rodava)
+    # Timeout de 20s para evitar travamento; fallback gracioso se ultrapassar
     try:
-        graph_info = enrich_graph_profile_by_upn(email, employee_id=user_login)
+        graph_info = graph_info_future.result(timeout=20)
+    except TimeoutError:
+        logger.warning("TIMEOUT em enrich_graph_profile_by_upn (login=%s) — usando fallback", user_login)
+        graph_info = {
+            "job_title": None,
+            "department": None,
+            "employee_id": None,
+            "login_cav4": None,
+            "manager_email": None,
+            "manager_name": None,
+            "manager_employee_id": None,
+            "photo_url": None,
+            "_graph_available": False,
+        }
     except Exception as exc:
         logger.exception("Falha no enrich_graph_profile_by_upn: %s", exc)
         graph_info = {
@@ -209,12 +204,59 @@ def _complete_cav4_exchange(
             "manager_name": None,
             "manager_employee_id": None,
             "photo_url": None,
+            "_graph_available": False,
         }
+    # ─────────────────────────────────────────────────────────────────────────
+
+    role = access_info["role"]
+    all_roles = access_info.get("all_roles") or [role]
+    permissions: list[str] = []
+
+    max_attempts = 1
+    for attempt in range(max_attempts):
+        try:
+            permissions = cav4_client.get_user_resources(
+                token=access_token,
+                user_login=user_login,
+            )
+            logger.info(
+                "PERMISSIONS_VINDAS_CAV4 tentativa=%s role=%s permissions=%s",
+                attempt + 1,
+                role,
+                permissions,
+            )
+            if not permissions:
+                logger.warning(
+                    "CAV4_RESOURCES_VAZIO login=%s all_roles=%s — aplicando fallback local",
+                    user_login, all_roles,
+                )
+                permissions = resolve_permissions(all_roles)
+            break
+        except Cav4ClientError as e:
+            logger.warning(
+                "Falha ao obter resources do CAV4. Aplicando fallback local. erro=%s",
+                str(e)
+            )
+            permissions = resolve_permissions(all_roles)
+            break
 
     # ── Verificação de Postura de Falha do Graph ───────────────────────────
-    # Se GRAPH_REQUIRED=true, bloqueia login se Graph falhou ou dados incompletos.
-    # Se GRAPH_REQUIRED=false (padrão), continua mesmo sem dados do Graph.
     if settings.graph_required:
+        graph_available = graph_info.get("_graph_available", False)
+
+        if not graph_available:
+            # Graph está realmente indisponível (credenciais ausentes, token falhou,
+            # ou erro de rede). Bloquear acesso.
+            logger.warning(
+                "GRAPH_REQUIRED=true mas Graph indisponível para user_login=%s; negando acesso",
+                user_login,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="Serviço de enriquecimento de perfil indisponível. Tente novamente em instantes.",
+            )
+
+        # Graph disponível mas dados enriquecidos vazios → usuário não encontrado
         has_enriched_data = any([
             graph_info.get("job_title"),
             graph_info.get("department"),
@@ -222,13 +264,12 @@ def _complete_cav4_exchange(
         ])
         if not has_enriched_data:
             logger.warning(
-                "GRAPH_REQUIRED=true mas enriquecimento falhou para user_login=%s; negando acesso",
+                "GRAPH_REQUIRED=true: Graph disponível mas usuário não localizado (user_login=%s). "
+                "Prosseguindo sem dados de perfil enriquecidos — possível usuário novo ou não sincronizado no Entra ID.",
                 user_login,
             )
-            raise HTTPException(
-                status_code=503,
-                detail="Serviço de enriquecimento de perfil indisponível. Tente novamente em instantes.",
-            )
+            # Não bloqueia — o usuário pode ser novo no Entra ID.
+            # O login prossegue com os dados básicos do CAv4.
 
     # Garante employee_id mesmo sem Graph
     if not graph_info.get("employee_id"):
@@ -270,6 +311,23 @@ def _complete_cav4_exchange(
         user_agent=request.headers.get("User-Agent") if request else None,
     )
 
+    # Status do Graph (diagnóstico para o frontend/usuário)
+    graph_available = graph_info.get("_graph_available", False)
+    graph_status = {
+        "available": graph_available,
+        "message": (
+            "Perfil enriquecido com sucesso via Entra ID."
+            if graph_available and any([user.department, user.job_title, user.manager])
+            else (
+                "Perfil básico carregado — dados organizacionais indisponíveis (Entra ID não respondeu)."
+                if not graph_available
+                else "Perfil carregado — alguns dados organizacionais podem estar incompletos."
+            )
+        ),
+    }
+
+    auto_approve = has_auto_approve_job_title(user)
+
     return {
         **tokens,
         "user": {
@@ -279,6 +337,7 @@ def _complete_cav4_exchange(
             "role": role,
             "is_supervisor": user.is_supervisor,
             "is_admin": user.is_admin,
+            "auto_approve": auto_approve,
             "department": user.department or "",
             "job_title": user.job_title or "",
             "employee_id": user.employee_id or "",
@@ -289,6 +348,8 @@ def _complete_cav4_exchange(
         "roles": all_roles,
         "permissions": permissions,
         "allowed_modules": allowed_modules,
+        # Diagnóstico: status de enriquecimento do Graph
+        "graph_status": graph_status,
     }
 
 
@@ -306,7 +367,7 @@ def cav4_login() -> RedirectResponse:
     _PENDING_AUTH[state] = {
         "code_verifier": code_verifier,
         "nonce": nonce,
-        "expires_at": datetime.now(UTC) + timedelta(minutes=_PENDING_TTL_MINUTES),
+        "expires_at": datetime.now() + timedelta(minutes=_PENDING_TTL_MINUTES),
     }
 
     auth_url = get_authorization_url(state=state, nonce=nonce, code_challenge=code_challenge)
@@ -402,7 +463,7 @@ def refresh_token(
     if stored.revoked:
         raise HTTPException(status_code=401, detail="refresh_token revogado.")
 
-    if stored.expires_at.replace(tzinfo=UTC) < datetime.now(UTC):
+    if stored.expires_at < datetime.now():
         raise HTTPException(status_code=401, detail="refresh_token expirado.")
 
     user = session.get(User, stored.user_id)
@@ -505,29 +566,17 @@ def session_check(
     if not auth_header.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Token ausente.")
 
-    token = auth_header.split(" ", 1)[1]
-    data = decode_app_jwt(token)
-    if not data:
+    validity = get_session_validity(auth_header.split(" ", 1)[1])
+    if not validity:
         raise HTTPException(status_code=401, detail="Sessao invalida ou expirada.")
 
-    if data.get("iss") != "secure-share":
-        raise HTTPException(status_code=401, detail="Token com issuer invalido.")
-
-    user_id = data.get("user_id")
-    user = session.get(User, user_id) if user_id else None
-    if not user or not user.status:
+    subject_id, expires_in = validity
+    # Consulta apenas o flag de ativo, sem carregar a entidade com dados pessoais.
+    is_active = session.exec(select(User.status).where(User.id == subject_id)).first()
+    if not is_active:
         raise HTTPException(status_code=401, detail="Usuario invalido ou inativo.")
-
-    exp = data.get("exp", 0)
-    expires_in = max(0, int(exp - datetime.now(UTC).timestamp()))
-
-    role = resolve_primary_role(user)
 
     return {
         "valid": True,
-        "user_id": user.id,
-        "email": user.email,
-        "role": role,
-        "is_admin": user.is_admin,
         "expires_in": expires_in,
     }

@@ -5,7 +5,7 @@ env:
 build:
   node:
     Name: "frontend"
-    NodeVersion: "20"
+    NodeVersion: "24"
     NodeSourcePath: "."
     PackageManager: "npm"
     SkipTests: true
@@ -19,5 +19,5 @@ upload:
   docker:
 
 deploy:
-  SnapshotEnvs: DSV,TST
+  SnapshotEnvs: DSV
   StartReleaseEnvs: HMG

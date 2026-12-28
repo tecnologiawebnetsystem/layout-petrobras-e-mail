@@ -1,6 +1,6 @@
-from sqlmodel import SQLModel, Field, Relationship
+﻿from sqlmodel import SQLModel, Field, Relationship
 from typing import Optional, List
-from datetime import datetime, UTC
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -26,7 +26,7 @@ class SharedArea(SQLModel, table=True):
     description: Optional[str] = None
     status: bool = True  # Posso colocar outros status, mas não vejo necessidade
     expires_at: Optional[datetime] = None # prazo para encerrar/excluir esta área
-    created_at: datetime | None = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime | None = Field(default_factory=lambda: datetime.now())
    
     # Dono da área (interno)
     # Usuário que fez o envio do compartilhamento

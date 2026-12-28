@@ -1,5 +1,5 @@
 """
-Testes unitários do S3 Service — usa moto para simular a AWS localmente.
+Testes unitários do S3 Service — usa um client S3 falso em memória (tests/fake_s3.py).
 Não requer credenciais reais nem acesso à internet.
 
 Execução:
@@ -8,25 +8,14 @@ Execução:
 
 from __future__ import annotations
 
-import os
 import pytest
-import boto3
-from moto import mock_aws
-
-# Garante que o moto usa a região correta antes de qualquer import do serviço
-os.environ.setdefault("AWS_REGION", "sa-east-1")
-os.environ.setdefault("AWS_DEFAULT_REGION", "sa-east-1")
-os.environ.setdefault("AWS_ACCESS_KEY_ID", "testing")
-os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "testing")
-os.environ.setdefault("AWS_SECURITY_TOKEN", "testing")
-os.environ.setdefault("AWS_SESSION_TOKEN", "testing")
 
 from app.services.s3_service import (
     S3_BUCKET,
+    S3ObjectNotFound,
     build_upload_key,
     delete_object,
     generate_presigned_put,
-    get_s3_client,
     get_s3_object_stream,
     head_object_safe,
     sanitize_filename,
@@ -34,19 +23,13 @@ from app.services.s3_service import (
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Fixture: bucket moto reutilizado em todos os testes da classe
+# Fixture: bucket S3 falso por teste
 # ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.fixture()
-def mock_bucket():
-    """Cria um bucket S3 falso via moto para cada teste."""
-    with mock_aws():
-        s3 = boto3.client("s3", region_name="sa-east-1")
-        s3.create_bucket(
-            Bucket=S3_BUCKET,
-            CreateBucketConfiguration={"LocationConstraint": "sa-east-1"},
-        )
-        yield s3
+def mock_bucket(fake_s3):
+    """Bucket S3 falso em memória para cada teste."""
+    return fake_s3
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -78,7 +61,7 @@ class TestBuildUploadKey:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Testes com S3 mockado via moto
+# Testes com S3 falso em memória
 # ─────────────────────────────────────────────────────────────────────────────
 
 class TestS3Operations:
@@ -103,6 +86,11 @@ class TestS3Operations:
     def test_head_objeto_ausente(self, mock_bucket):
         """head_object_safe retorna None quando o objeto não existe."""
         assert head_object_safe(key="chave/inexistente.txt") is None
+
+    def test_get_objeto_ausente(self, mock_bucket):
+        """get_s3_object_stream levanta S3ObjectNotFound quando o objeto não existe."""
+        with pytest.raises(S3ObjectNotFound):
+            get_s3_object_stream(key="chave/inexistente.txt")
 
     def test_delete_objeto(self, mock_bucket):
         """delete_object remove o objeto e head_object_safe confirma ausência."""

@@ -15,6 +15,8 @@ interface UploadSuccessModalProps {
     senderEmail: string;
     supervisorName?: string;
     supervisorEmail?: string;
+    /** Se o share foi aprovado automaticamente por cargo (dispensa aprovação do gestor). */
+    autoApproved?: boolean;
   };
 }
 
@@ -120,43 +122,66 @@ export function UploadSuccessModal({
                 </div>
               </div>
 
-              {/* E-mail para supervisor */}
-              <div className="flex items-start gap-2 text-sm">
-                <div className="mt-1">
-                  <div className="w-2 h-2 rounded-full bg-green-500" />
+              {uploadData.autoApproved ? (
+                /* Aprovado automaticamente — destinatário já recebeu o link */
+                <div className="flex items-start gap-2 text-sm pt-2 border-t border-amber-200 dark:border-amber-800">
+                  <div className="mt-1">
+                    <div className="w-2 h-2 rounded-full bg-blue-500" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-xs font-medium text-amber-900 dark:text-amber-100">
+                      Destinatário já pode acessar:
+                    </p>
+                    <p className="font-semibold text-amber-800 dark:text-amber-200">
+                      {uploadData.recipient}
+                    </p>
+                    <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
+                      ✅ O link para download já foi enviado ao destinatário.
+                    </p>
+                  </div>
                 </div>
-                <div className="flex-1">
-                  <p className="text-xs font-medium text-amber-900 dark:text-amber-100">
-                    Notificação para gestor:
-                  </p>
-                  <p className="font-semibold text-amber-800 dark:text-amber-200">
-                    {uploadData.supervisorName || "Gestor"}
-                  </p>
-                  <p className="text-xs text-amber-700 dark:text-amber-300">
-                    {uploadData.supervisorEmail ||
-                      "supervisor@petrobras.com.br"}
-                  </p>
-                </div>
-              </div>
+              ) : (
+                <>
+                  {/* E-mail para supervisor (apenas quando precisa de aprovação) */}
+                  <div className="flex items-start gap-2 text-sm">
+                    <div className="mt-1">
+                      <div className="w-2 h-2 rounded-full bg-green-500" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-xs font-medium text-amber-900 dark:text-amber-100">
+                        Notificação para gestor:
+                      </p>
+                      <p className="font-semibold text-amber-800 dark:text-amber-200">
+                        {uploadData.supervisorName || "Gestor não identificado"}
+                      </p>
+                      {uploadData.supervisorEmail && (
+                        <p className="text-xs text-amber-700 dark:text-amber-300">
+                          {uploadData.supervisorEmail}
+                        </p>
+                      )}
+                    </div>
+                  </div>
 
-              {/* Destinatário */}
-              <div className="flex items-start gap-2 text-sm pt-2 border-t border-amber-200 dark:border-amber-800">
-                <div className="mt-1">
-                  <div className="w-2 h-2 rounded-full bg-blue-500" />
-                </div>
-                <div className="flex-1">
-                  <p className="text-xs font-medium text-amber-900 dark:text-amber-100">
-                    Destinatário receberá após aprovação:
-                  </p>
-                  <p className="font-semibold text-amber-800 dark:text-amber-200">
-                    {uploadData.recipient}
-                  </p>
-                  <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
-                    ⚠️ O link para download será enviado somente após aprovação
-                    do gestor
-                  </p>
-                </div>
-              </div>
+                  {/* Destinatário (aguardando aprovação) */}
+                  <div className="flex items-start gap-2 text-sm pt-2 border-t border-amber-200 dark:border-amber-800">
+                    <div className="mt-1">
+                      <div className="w-2 h-2 rounded-full bg-blue-500" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-xs font-medium text-amber-900 dark:text-amber-100">
+                        Destinatário receberá após aprovação:
+                      </p>
+                      <p className="font-semibold text-amber-800 dark:text-amber-200">
+                        {uploadData.recipient}
+                      </p>
+                      <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
+                        ⚠️ O link para download será enviado somente após
+                        aprovação do gestor
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 

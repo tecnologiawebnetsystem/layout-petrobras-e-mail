@@ -14,7 +14,7 @@ build:
 
   docker:
     Name: scac
-    RegistryName: ecr
+    #RegistryName: ecr
     Repository: a12022
     Dockerfile: ./Dockerfile
     ContextRoot: .
@@ -23,23 +23,23 @@ build:
     ProjectName: mip-sdk-worker
     SolutionName: mip-sdk-worker
     Name: mip-sdk-worker
-    RegistryName: ecr
+    #RegistryName: ecr
     Repository: a12022
     DockerfileFolder: mip-sdk-worker
 
 upload:
   docker:
-    RegistryName: ecr
+    #RegistryName: ecr
     Repository: a12022
     Images:
       - scac
       
   dotnet:
-    RegistryName: ecr
+    #RegistryName: ecr
     Repository: a12022
     Images:
       - mip-sdk-worker
 
 deploy:
-  SnapshotEnvs: DSV, TST
+  SnapshotEnvs: DSV
   StartReleaseEnvs: HMG

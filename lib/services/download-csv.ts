@@ -13,7 +13,7 @@ const API_BASE = "/api"
 /**
  * Faz o download de um arquivo a partir de um endpoint do proxy.
  *
- * @param path     caminho relativo ao /api (ex.: "/admin/export/users?columns=id,name")
+ * @param path     caminho relativo ao /api (ex.: "/monitor/export/users?columns=id,name")
  * @param filename nome sugerido do arquivo salvo (ex.: "usuarios.csv")
  */
 export async function downloadFile(path: string, filename: string): Promise<void> {

@@ -1,5 +1,6 @@
 using Microsoft.InformationProtection;
 using Microsoft.Identity.Client;
+using System.Diagnostics;
 
 namespace MipSdkWorker.Services.Auth;
 
@@ -28,10 +29,14 @@ public sealed class MipAuthDelegate : IAuthDelegate
 
         var tenantAuthority = $"https://login.microsoftonline.com/{_tenantId}";
 
+        // ── Fix IPv6 Happy Eyeballs ───────────────────────────────────────────
+        // Injeta HttpClient com ConnectCallback que filtra apenas IPv4,
+        // evitando timeout de ~240-360 s em ambientes AWS/RIC sem rota IPv6.
         _app = ConfidentialClientApplicationBuilder
             .Create(_clientId)
             .WithClientSecret(_clientSecret)
             .WithAuthority(tenantAuthority)
+            .WithHttpClientFactory(new MsalHttpClientFactory())
             .Build();
     }
 
@@ -41,20 +46,38 @@ public sealed class MipAuthDelegate : IAuthDelegate
         string resource,
         string claims)
     {
-        _logger.LogDebug("MIP AcquireToken: authority={Authority} resource={Resource}", authority, resource);
-
         // Monta o scope no padrão exigido pelo MIP SDK
         var scope = resource.TrimEnd('/') + "/.default";
+        var resourceHost = Uri.TryCreate(resource, UriKind.Absolute, out var resourceUri)
+            ? resourceUri.Host
+            : "unknown";
+        var timer = Stopwatch.StartNew();
 
-        var result = _app
+        _logger.LogInformation(
+            "MIP token acquisition iniciada. ResourceHost={ResourceHost}.", resourceHost);
+
+        try
+        {
+            var result = _app
                 .AcquireTokenForClient(new[] { scope })
                 .ExecuteAsync()
                 .ConfigureAwait(false)
                 .GetAwaiter()
                 .GetResult();
 
-
-        _logger.LogDebug("MIP token adquirido. Expira em: {ExpiresOn}", result.ExpiresOn);
-        return result.AccessToken;
+            _logger.LogInformation(
+                "MIP token acquisition concluída. ResourceHost={ResourceHost}; " +
+                "ElapsedMs={ElapsedMs}; ExpiresOn={ExpiresOn}.",
+                resourceHost, timer.ElapsedMilliseconds, result.ExpiresOn);
+            return result.AccessToken;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "MIP token acquisition falhou. ResourceHost={ResourceHost}; " +
+                "ElapsedMs={ElapsedMs}; ExceptionType={ExceptionType}.",
+                resourceHost, timer.ElapsedMilliseconds, ex.GetType().Name);
+            throw;
+        }
     }
 }

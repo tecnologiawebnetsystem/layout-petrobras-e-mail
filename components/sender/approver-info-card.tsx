@@ -2,7 +2,7 @@
 
 import { Label } from "@/components/ui/label"
 import { Lock, Sparkles } from "lucide-react"
-import { usePermissions } from "@/lib/auth/permissions"
+// A importação da biblioteca @/linb/auth/permissions não é necessária, pois a informação de aprovação automática já é fornecida pelo backend via a prop autoApprove.
 
 interface ManagerInfo {
   name: string
@@ -12,8 +12,8 @@ interface ManagerInfo {
 }
 
 interface ApproverInfoCardProps {
-  /** Tipo do usuario logado. Usado como fallback quando permissions nao foram carregadas. */
-  userType?: string
+  /** Indica se o usuario tem cargo com aprovacao automatica (calculado pelo backend via AUTO_APPROVE_JOB_TITLES). */
+  autoApprove?: boolean
   /** Gestor direto do remetente, quando identificado no AD. */
   manager?: ManagerInfo
 }
@@ -21,16 +21,12 @@ interface ApproverInfoCardProps {
 /**
  * Bloco informativo sobre quem vai aprovar o compartilhamento.
  * Cobre os tres cenarios que existiam inline na pagina de upload:
- *  - Gestor (shares:approve): aprovacao automatica
+ *  - autoApprove=true: cargo elegivel para aprovacao automatica
  *  - Remetente com gestor identificado: card do aprovador
  *  - Remetente sem gestor: aviso informativo
  */
-export function ApproverInfoCard({ userType, manager }: ApproverInfoCardProps) {
-  const { hasPermission } = usePermissions()
-  // Usa permissao granular do CAv4; fallback para userType para sessoes antigas.
-  const isApprover = hasPermission("shares:approve") || userType === "supervisor"
-
-  if (isApprover) {
+export function ApproverInfoCard({ autoApprove, manager }: ApproverInfoCardProps) {
+  if (autoApprove) {
     return (
       <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-5 space-y-2">
         <div className="flex items-start gap-3">
@@ -40,8 +36,8 @@ export function ApproverInfoCard({ userType, manager }: ApproverInfoCardProps) {
           <div className="space-y-1">
             <p className="font-medium text-green-800 dark:text-green-400">Aprovação automática</p>
             <p className="text-sm text-green-700 dark:text-green-500 leading-relaxed">
-              Como gestor, este compartilhamento sera aprovado imediatamente e o destinatário receberá acesso aos
-              arquivos assim que o envio for concluido.
+              Seu cargo permite aprovação automática. Este compartilhamento sera aprovado imediatamente
+              e o destinatário receberá acesso aos arquivos assim que o envio for concluido.
             </p>
           </div>
         </div>

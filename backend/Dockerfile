@@ -1,7 +1,7 @@
 # =============================================================
 # STAGE 1: builder – compila wheels das dependências Python
 # =============================================================
-FROM registry.petrobras.com.br/imagens-devops/base/petro-python3.12-slim AS builder
+FROM imagens-base.petrobras.dev.br/petro-python3.14-trixie-slim:latest AS builder
 
 WORKDIR /app
 
@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Configuração do pip para repositório interno Petrobras
+# pip.conf garante uso do JFrog mesmo fora da imagem base
 COPY pip.ini /etc/pip.conf
 COPY requirements.txt .
 
@@ -22,14 +22,9 @@ RUN pip install --upgrade pip \
 # =============================================================
 # STAGE 2: runtime – imagem final mínima
 # =============================================================
-FROM registry.petrobras.com.br/imagens-devops/base/petro-python3.12-slim
+FROM imagens-base.petrobras.dev.br/petro-python3.14-trixie-slim:latest
 
 WORKDIR /app
-
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-        ca-certificates && \
-    rm -rf /var/lib/apt/lists/*
 
 # Instala dependências a partir dos wheels pré-compilados
 COPY --from=builder /wheels /wheels
@@ -56,12 +51,8 @@ RUN mkdir -p /app/data
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     APP_PORT=8080 \
-    APP_ENV=dsv \
     CDK_APP_SERVICE_NAME=backend \
     USE_AWS_CONFIG=true \
-    STORAGE_PROVIDER=local \
-    AUTH_MODE=local \
-    EMAIL_PROVIDER=dev \
     SEED_ON_STARTUP=false
 
 EXPOSE 8080

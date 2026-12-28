@@ -5,7 +5,9 @@ const createJestConfig = nextJest({
 })
 
 const customJestConfig = {
-  testEnvironment: 'node',
+  // Ambiente padrão: jsdom para testes de hooks e componentes React.
+  // Testes de Route Handlers (Node.js puro) sobrescrevem com @jest-environment node.
+  testEnvironment: 'jest-environment-jsdom',
   testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
   collectCoverage: true,
   coverageDirectory: 'coverage',
@@ -20,6 +22,8 @@ const customJestConfig = {
     '!**/public/**',
     '!**/styles/**',
     '!**/types/**',
+    // Excluir os próprios arquivos de teste da cobertura
+    '!**/*.test.{js,jsx,ts,tsx}',
   ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',

@@ -1,4 +1,6 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+#pipiline fixado para DSV, HMG e PRD. Para alterar, editar o pipeline.yml no github de acordo com a branch e ambiente desejados.
+pipeline.yml
 
 # dependencies
 /node_modules
@@ -15,12 +17,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+pnpm-lock.yaml
 
 # env files
-.env.docker
-.env.example
-.env.local
-.env*
+.env
 
 # vercel
 .vercel
@@ -28,3 +28,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# test coverage
+/coverage

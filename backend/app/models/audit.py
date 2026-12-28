@@ -1,7 +1,7 @@
-
+﻿
 from sqlmodel import SQLModel, Field
 from enum import Enum
-from datetime import datetime, UTC
+from datetime import datetime
 from typing import Optional
 
 
@@ -22,5 +22,5 @@ class Audit(SQLModel, table=True):
     file_id: Optional[int] = Field(foreign_key="restricted_file.id", index=True)
     ip_address: Optional[str] = None
     user_agent: Optional[str] = None
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
     detail: Optional[str] = None  # JSON/texto com metadados adicionais

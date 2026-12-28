@@ -30,7 +30,7 @@ export interface NavItem {
   /** Basta UMA permissao estar presente para liberar o item. */
   requiredPermissions: Permission[];
   /** Fallback para sessoes sem campo permissions (userType do backend). */
-  requiredUserTypes: Array<"internal" | "external" | "supervisor" | "admin">;
+  requiredUserTypes: Array<"internal" | "external" | "supervisor" | "auditor">;
 }
 
 // ─── Definicao dos modulos ────────────────────────────────────────────────────
@@ -70,22 +70,22 @@ export const ALL_NAV_ITEMS: NavItem[] = [
     route: "/logs",
     icon: Activity,
     requiredPermissions: ["report:read"],
-    requiredUserTypes: ["supervisor", "admin"],
+    requiredUserTypes: ["supervisor", "auditor"],
   },
   {
 
     label: "Atividades Realizadas (Monitor)",
-    route: "/admin",
+    route: "/monitor",
     icon: Settings,
     requiredPermissions: ["audit:read"],
-    requiredUserTypes: ["admin"],
+    requiredUserTypes: ["auditor"],
   },
 ];
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
 interface UserForNav {
-  userType: "internal" | "external" | "supervisor" | "admin";
+  userType: "internal" | "external" | "supervisor" | "auditor";
   permissions?: string[];
 }
 

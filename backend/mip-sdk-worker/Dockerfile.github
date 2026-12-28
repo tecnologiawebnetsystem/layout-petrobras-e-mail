@@ -18,7 +18,8 @@ ARG PORT=8081
 
 ENV ASPNETCORE_URLS=http://+:$PORT \
     TZ=America/Sao_Paulo \
-    LD_LIBRARY_PATH=/app:/usr/local/lib:/usr/lib/x86_64-linux-gnu
+    LD_LIBRARY_PATH=/app:/usr/local/lib:/usr/lib/x86_64-linux-gnu \
+    DOTNET_SYSTEM_NET_DISABLEIPV6=1
 
 WORKDIR /app
 
@@ -34,6 +35,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && ln -sf /usr/lib/x86_64-linux-gnu/libdl.so.2     /usr/lib/x86_64-linux-gnu/libdl.so \
     && ln -sf /usr/lib/x86_64-linux-gnu/libssl.so.3    /usr/lib/x86_64-linux-gnu/libssl.so.1.1 \
     && ln -sf /usr/lib/x86_64-linux-gnu/libcrypto.so.3 /usr/lib/x86_64-linux-gnu/libcrypto.so.1.1
+
+# A RIC não tem rota IPv6 e o SDK nativo ignora DOTNET_SYSTEM_NET_DISABLEIPV6: o getaddrinfo do SO passa a ordenar IPv4 primeiro.
+RUN echo 'precedence ::ffff:0:0/96 100' >> /etc/gai.conf
 
 COPY --from=build /app/publish .
 

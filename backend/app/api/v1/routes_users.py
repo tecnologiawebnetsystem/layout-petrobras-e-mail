@@ -1,13 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+﻿from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlmodel import Session, select
 from pydantic import BaseModel
 from typing import Optional
-from datetime import datetime, UTC
-
 from app.db.session import get_session
 from app.models.user import User
 from app.schemas.user_schema import UserCreate, UserRead, UserUpdate
 from app.services.audit_service import log_event
+from app.services.share_service import has_auto_approve_job_title
 from app.utils.authz import get_current_user
 
 
@@ -64,6 +63,7 @@ def get_current_user_profile(
         "phone": user.phone,
         "employee_id": user.employee_id,
         "photo_url": user.photo_url,
+        "auto_approve": has_auto_approve_job_title(user),
         "created_at": user.created_at.isoformat() if user.created_at else None,
         "last_login": user.last_login.isoformat() if user.last_login else None,
         "manager": manager_data,

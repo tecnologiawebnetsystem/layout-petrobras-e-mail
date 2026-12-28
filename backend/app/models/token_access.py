@@ -1,6 +1,6 @@
-
+﻿
 from sqlmodel import SQLModel, Field, Relationship
-from datetime import datetime, UTC
+from datetime import datetime
 from typing import Optional
 from enum import Enum
 from typing import TYPE_CHECKING
@@ -27,7 +27,7 @@ class TokenAccess(SQLModel, table=True):
     user_id: int = Field(foreign_key="user.id", index=True)
     share_id: int = Field(foreign_key="share.id", index=True)
     expires_at: datetime
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
     used: bool = Field(default=False, index=True)
 
     # Número de tentativas de verificação (para rate limit / bloqueio)

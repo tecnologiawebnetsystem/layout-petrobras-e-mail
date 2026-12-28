@@ -1,5 +1,5 @@
-from sqlmodel import SQLModel, Field, Relationship
-from datetime import datetime, UTC
+﻿from sqlmodel import SQLModel, Field, Relationship
+from datetime import datetime
 from typing import Optional
 from enum import Enum
 
@@ -41,7 +41,7 @@ class Notification(SQLModel, table=True):
     action_url: Optional[str] = Field(default=None, max_length=500)
     # Nota: "metadata" e palavra reservada do SQLAlchemy, por isso usamos "extra_metadata"
     extra_metadata: Optional[str] = Field(default=None, sa_column_kwargs={"name": "extra_metadata"})  # JSON string for extra data
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
 
     # Relacionamento
     user: Optional["User"] = Relationship(back_populates="notifications")

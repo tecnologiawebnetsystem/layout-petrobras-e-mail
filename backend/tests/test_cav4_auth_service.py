@@ -122,8 +122,8 @@ def test_resolve_roles_from_cav4_retorna_todos_os_papeis(monkeypatch) -> None:
     result = svc.resolve_roles_from_cav4(login="GCTL", access_token="tok")
 
     assert result["authorized"] is True
-    assert result["role"] == "admin"
-    assert set(result["all_roles"]) == {"admin", "supervisor", "internal"}
+    assert result["role"] == "auditor"
+    assert set(result["all_roles"]) == {"auditor", "supervisor", "internal"}
     assert result["is_admin"] is True
     assert result["is_supervisor"] is True
     assert result["source"] == "cav4_direct_check"
@@ -184,7 +184,7 @@ def test_resolve_roles_from_cav4_falha_parcial_segue_com_confirmados(monkeypatch
     result = svc.resolve_roles_from_cav4(login="GCTL", access_token="tok")
 
     assert result["authorized"] is True
-    assert "admin" not in result["all_roles"]
+    assert "auditor" not in result["all_roles"]
     assert "supervisor" in result["all_roles"]
     assert "internal" in result["all_roles"]
 

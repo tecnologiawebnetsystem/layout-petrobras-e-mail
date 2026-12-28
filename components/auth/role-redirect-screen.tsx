@@ -29,7 +29,7 @@ interface RoleVisual {
 }
 
 const ROLE_VISUALS: Record<FrontendUserType, RoleVisual> = {
-  admin: {
+  auditor: {
     icon: ShieldCheck,
     description: "Auditoria, logs, relatorios e gestao completa do sistema.",
     iconBg: "bg-[#003f7f]",

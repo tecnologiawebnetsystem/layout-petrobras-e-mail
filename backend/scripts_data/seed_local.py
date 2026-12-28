@@ -1,4 +1,4 @@
-"""
+﻿"""
 seed_local.py – Versão local do seed para desenvolvedores sem acesso à AWS.
 
 Diferenças em relação ao seed_dev.py (S3):
@@ -26,7 +26,7 @@ Uso:
 import os
 import secrets
 import uuid
-from datetime import datetime, UTC
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -186,7 +186,7 @@ def _create_local_file(
         mime_type=mime_type,
         upload_id=internal_id,
         status=True,
-        created_at=datetime.now(UTC),
+        created_at=datetime.now(),
     )
     session.add(rfile)
     session.commit()

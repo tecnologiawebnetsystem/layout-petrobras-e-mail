@@ -15,6 +15,9 @@ public sealed class MipWorkerOptions
     // ← padrão agora é FALSE — placeholder só ativa explicitamente
     public bool PlaceholderModeEnabled { get; init; } = false;
 
+    // Registra DNS/TCP/TLS/curl (prefixo NETDIAG) no startup e após falhas de rede do MIP
+    public bool NetworkDiagnosticsEnabled { get; init; } = true;
+
     // Opcional — GUID do rótulo Confidencial. Usado como SourceLabelImmutableId
     // no endpoint change-label/public-external. Pode ser deixado vazio; o GUID
     // real deve ser obtido via portal Purview → Information Protection → Labels.

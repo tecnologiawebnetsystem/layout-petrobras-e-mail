@@ -1,6 +1,6 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from app.core.config import settings
@@ -51,7 +51,7 @@ def test_cav4_token_exchange_success_contract(client, monkeypatch):
     cav4_routes._PENDING_AUTH[state] = {
         "code_verifier": "verifier-teste",
         "nonce": "nonce-teste",
-        "expires_at": datetime.now(UTC) + timedelta(minutes=5),
+        "expires_at": datetime.now() + timedelta(minutes=5),
     }
 
     monkeypatch.setattr(
@@ -72,11 +72,26 @@ def test_cav4_token_exchange_success_contract(client, monkeypatch):
     monkeypatch.setattr(cav4_routes, "extract_user_login", lambda _: "GFZ3")
     monkeypatch.setattr(
         cav4_routes,
+        "enrich_graph_profile_by_upn",
+        lambda email, employee_id: {
+            "_graph_available": True,
+            "department": "TI",
+            "job_title": "Analista",
+            "employee_id": employee_id,
+        },
+    )
+    monkeypatch.setattr(
+        cav4_routes.cav4_client,
+        "get_user_resources",
+        lambda token, user_login: ["audit:read"],
+    )
+    monkeypatch.setattr(
+        cav4_routes,
         "resolve_roles_from_cav4",
         lambda login, access_token: {
             "authorized": True,
-            "role": "admin",
-            "all_roles": ["admin"],
+            "role": "auditor",
+            "all_roles": ["auditor"],
             "is_admin": True,
             "is_supervisor": False,
             "source": "cav4_direct_check",
@@ -94,6 +109,7 @@ def test_cav4_token_exchange_success_contract(client, monkeypatch):
         employee_id="GFZ3",
         photo_url="",
         manager_id=None,
+        manager=None,
         status=True,
     )
 
@@ -108,7 +124,7 @@ def test_cav4_token_exchange_success_contract(client, monkeypatch):
             "token_type": "bearer",
         },
     )
-    monkeypatch.setattr(cav4_routes, "resolve_primary_role", lambda user: "admin")
+    monkeypatch.setattr(cav4_routes, "resolve_primary_role", lambda user: "auditor")
     monkeypatch.setattr(cav4_routes, "log_event", lambda **kwargs: None)
 
     response = client.post(
@@ -122,8 +138,11 @@ def test_cav4_token_exchange_success_contract(client, monkeypatch):
     assert data["refresh_token"] == "refresh-interno"
     assert data["token_type"] == "bearer"
     assert data["user"]["id"] == 99
-    assert data["user"]["role"] == "admin"
+    assert data["user"]["role"] == "auditor"
     assert data["user"]["is_admin"] is True
+    assert data["roles"] == ["auditor"]
+    assert "audit:read" in data["permissions"]
+    assert "monitor" in data["allowed_modules"]
 
 
 def test_cav4_graph_me_returns_graph_payload(client, monkeypatch, session):
@@ -175,3 +194,56 @@ def test_cav4_graph_me_returns_graph_payload(client, monkeypatch, session):
     data = response.json()
     assert data["user"]["email"] == "usuaria@petrobras.com.br"
     assert data["graph"]["manager_job_title"] == "Gerente"
+
+def _make_user_and_token(session, *, status: bool):
+    user = cav4_routes.User(
+        id=11,
+        name="Usuario Sessao",
+        email="sessao@petrobras.com.br",
+        type=TypeUser.INTERNAL,
+        status=status,
+    )
+    session.add(user)
+    session.commit()
+    token = create_session_jwt(
+        user_id=user.id,
+        email=user.email,
+        user_type=user.type,
+        expires_minutes=60,
+    )
+    return token
+
+
+def test_session_check_returns_only_validity_and_expiration(client, session):
+    token = _make_user_and_token(session, status=True)
+
+    response = client.get(
+        "/api/v1/auth/cav4/session-check",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert set(data) == {"valid", "expires_in"}
+    assert data["valid"] is True
+    assert 0 < data["expires_in"] <= 3600
+
+
+def test_session_check_rejects_inactive_user(client, session):
+    token = _make_user_and_token(session, status=False)
+
+    response = client.get(
+        "/api/v1/auth/cav4/session-check",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_session_check_rejects_missing_and_invalid_token(client):
+    assert client.get("/api/v1/auth/cav4/session-check").status_code == 401
+    response = client.get(
+        "/api/v1/auth/cav4/session-check",
+        headers={"Authorization": "Bearer token-invalido"},
+    )
+    assert response.status_code == 401

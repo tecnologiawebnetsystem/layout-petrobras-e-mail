@@ -1,5 +1,5 @@
-from sqlmodel import SQLModel, Field, Relationship
-from datetime import datetime, UTC
+﻿from sqlmodel import SQLModel, Field, Relationship
+from datetime import datetime
 from typing import Optional, List
 from enum import Enum
 
@@ -39,7 +39,7 @@ class Share(SQLModel, table=True):
     consumption_policy: TokenConsumption = Field(default=TokenConsumption.AFTER_ALL)
     expiration_hours: int = Field(default=72)  # Horas de expiracao solicitadas
     expires_at: Optional[datetime] = Field(default=None)  # Data efetiva de expiracao (definida na aprovacao)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
 
     # Quem criou o compartilhamento (interno)
     created_by_id: int = Field(foreign_key="user.id", index=True)

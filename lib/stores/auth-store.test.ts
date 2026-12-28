@@ -290,3 +290,14 @@ describe("refreshSession", () => {
     expect(useAuthStore.getState().accessToken).toBeNull()
   })
 })
+
+describe("persist migrate", () => {
+  it("deve converter userType legado 'admin' para 'auditor'", () => {
+    const migrate = useAuthStore.persist.getOptions().migrate!
+    const migrated = migrate(
+      { user: { ...mockUser, userType: "admin" }, isAuthenticated: true },
+      0,
+    ) as { user: { userType: string } }
+    expect(migrated.user.userType).toBe("auditor")
+  })
+})

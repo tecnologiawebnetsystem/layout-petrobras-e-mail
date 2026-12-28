@@ -3,6 +3,7 @@ using MipSdkWorker.Options;
 using MipSdkWorker.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using System.Diagnostics;
 
 namespace MipSdkWorker.Controllers;
 
@@ -71,6 +72,7 @@ public class MipController : ControllerBase
 
         try
         {
+            var requestTimer = Stopwatch.StartNew();
             // Read file into memory
             using var ms = new MemoryStream();
             await file.CopyToAsync(ms);
@@ -81,7 +83,11 @@ public class MipController : ControllerBase
             // Process with MIP service
             var processedBytes = await _mipService.RemoveLabelAndProtectionAsync(file.FileName, fileBytes, cancellationToken);
 
-            _logger.LogInformation("File processed successfully: {FileName}", file.FileName);
+            _logger.LogInformation(
+                "File processed successfully: {FileName}; RequestId={RequestId}; " +
+                "ElapsedMs={ElapsedMs}; RequestCancellationRequested={CancellationRequested}.",
+                file.FileName, HttpContext.TraceIdentifier, requestTimer.ElapsedMilliseconds,
+                cancellationToken.IsCancellationRequested);
 
             // Return as binary file
             return File(processedBytes, "application/octet-stream", file.FileName);
@@ -97,7 +103,11 @@ public class MipController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error processing file: {FileName}", file.FileName);
+            _logger.LogError(ex,
+                "Error processing file: {FileName}; RequestId={RequestId}; " +
+                "RequestCancellationRequested={CancellationRequested}.",
+                file.FileName, HttpContext.TraceIdentifier,
+                cancellationToken.IsCancellationRequested);
             return StatusCode(500, new { error = "Error processing file", detail = ex.Message });
         }
     }

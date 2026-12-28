@@ -7,7 +7,7 @@
 
 ## Sobre o Projeto
 
-O frontend do **SCAC** (Solução de Compartilhamento de Arquivos Confidenciais) é uma aplicação Next.js com **App Router** e um padrão BFF (Backend-For-Frontend) via **Route Handlers** para toda comunicação com o `csa-backend`. Nenhuma chamada HTTP é feita diretamente do browser para o backend — toda requisição passa pelos Route Handlers do Next.js, que injetam autenticação e repassam ao serviço Python.
+O frontend do **SCAC** (Solução de Compartilhamento de Arquivos Corporativos) é uma aplicação Next.js com **App Router** e um padrão BFF (Backend-For-Frontend) via **Route Handlers** para toda comunicação com o `csa-backend`. Nenhuma chamada HTTP é feita diretamente do browser para o backend — toda requisição passa pelos Route Handlers do Next.js, que injetam autenticação e repassam ao serviço Python.
 
 ---
 
@@ -85,6 +85,14 @@ proxyJSON(req, "/shares/create")    // POST/PUT com JSON body
 proxyDELETE(req, "/shares/{id}")    // DELETE
 ```
 
+### Registro de e-mails via Graph
+
+Após o Graph aceitar o envio, o registro no backend é agendado com `after` e
+não bloqueia a resposta. Falhas são registradas no log do Next.js; não há
+retentativa automática. O identificador `graph_<uuid>` é local, pois
+`sendMail` não retorna o ID da mensagem. O HTML registrado para OTP tem o
+código mascarado.
+
 ### Variáveis de Ambiente
 
 | Variável | Escopo | Descrição |
@@ -146,7 +154,7 @@ csa-frontend/
 │   │   ├── notifications/      # /api/notifications/*
 │   │   ├── audit/              # /api/audit/*
 │   │   ├── supervisor/         # /api/supervisor/*
-│   │   ├── admin/              # /api/admin/*
+│   │   ├── monitor/            # /api/monitor/*
 │   │   ├── areas/              # /api/areas/*
 │   │   ├── emails/             # /api/emails/*
 │   │   └── download/           # /api/download/*
@@ -156,7 +164,7 @@ csa-frontend/
 │   ├── upload/                 # Upload de arquivos
 │   ├── compartilhamentos/      # Lista e detalhes de shares
 │   ├── supervisor/             # Aprovação/rejeição de shares
-│   ├── admin/                  # Painel administrativo global
+│   ├── monitor/                # Painel do auditor (Monitor)
 │   ├── auditoria/              # Logs de auditoria
 │   ├── historico/              # Histórico de ações
 │   ├── configuracoes/          # Configurações do usuário
@@ -210,7 +218,7 @@ csa-frontend/
 | **Externo** | `type=EXTERNAL` | `/download`, `/external-verify` |
 | **Interno** | `type=INTERNAL` | `/upload`, `/compartilhamentos`, `/historico`, `/configuracoes` |
 | **Supervisor** | `INTERNAL + is_supervisor=True` | + `/supervisor` |
-| **Admin** | `INTERNAL + is_admin=True` | + `/admin`, `/auditoria`, `/logs` |
+| **Admin** | `INTERNAL + is_admin=True` | + `/monitor`, `/auditoria`, `/logs` |
 
 ---
 

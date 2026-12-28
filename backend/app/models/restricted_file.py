@@ -1,5 +1,5 @@
-from sqlmodel import SQLModel, Field, Relationship
-from datetime import datetime, UTC
+﻿from sqlmodel import SQLModel, Field, Relationship
+from datetime import datetime
 from typing import Optional, List
 from typing import TYPE_CHECKING
 
@@ -21,7 +21,7 @@ class RestrictedFile(SQLModel, table=True):
     checksum: Optional[str] = None
     upload_id: Optional[int] = Field(foreign_key="user.id") # Usuário que fez o upload
     expires_at: Optional[datetime]
-    created_at: datetime | None = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime | None = Field(default_factory=lambda: datetime.now())
     status: bool = True
 
     # Relacionamentos

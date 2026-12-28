@@ -52,6 +52,8 @@ tags:
     description: Notificacoes do sistema
   - name: Audit
     description: Logs de auditoria e metricas
+  - name: Monitor
+    description: Auditoria, exportacoes e manutencao (papel auditor)
   - name: Emails
     description: Envio e historico de emails
   - name: Download
@@ -954,43 +956,538 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuditLogResponse'
-    post:
-      tags: [Audit]
-      summary: Criar entrada de log
-      operationId: createAuditLog
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateAuditLogRequest'
-      responses:
-        '200':
-          description: Log criado
 
-  /audit/metrics:
+
+  # ============================================================
+  # MONITOR - Auditoria e monitoramento (papel auditor)
+  # ============================================================
+  /monitor/dashboard:
     get:
-      tags: [Audit]
-      summary: Obter metricas do sistema
-      operationId: getMetrics
+      tags: [Monitor]
+      summary: Indicadores gerais do sistema
+      operationId: monitorDashboard
       security:
         - bearerAuth: []
-      parameters:
-        - name: period
-          in: query
-          schema:
-            type: string
-            enum: [7d, 30d, 90d, all]
-            default: 30d
+        - cookieAuth: []
       responses:
         '200':
-          description: Metricas agregadas
+          description: Sucesso
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MetricsResponse'
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+
+  /monitor/users:
+    get:
+      tags: [Monitor]
+      summary: Listar usuarios
+      operationId: monitorListUsers
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MonitorSearch'
+        - name: user_type
+          in: query
+          description: internal ou external
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: Ativo/inativo
+          schema:
+            type: boolean
+        - name: is_supervisor
+          in: query
+          schema:
+            type: boolean
+        - name: is_admin
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+
+  /monitor/shares:
+    get:
+      tags: [Monitor]
+      summary: Listar compartilhamentos
+      operationId: monitorListShares
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MonitorSearch'
+        - name: status
+          in: query
+          description: pending, approved, active, rejected, expired
+          schema:
+            type: string
+        - $ref: '#/components/parameters/MonitorStartDate'
+        - $ref: '#/components/parameters/MonitorEndDate'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+        '422':
+          description: Filtro de data invalido
+
+  /monitor/logs:
+    get:
+      tags: [Monitor]
+      summary: Listar trilha de auditoria
+      operationId: monitorListLogs
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MonitorSearch'
+        - name: action
+          in: query
+          description: Tipo de acao
+          schema:
+            type: string
+        - name: user_id
+          in: query
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/MonitorStartDate'
+        - $ref: '#/components/parameters/MonitorEndDate'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+        '422':
+          description: Filtro de data invalido
+
+  /monitor/emails:
+    get:
+      tags: [Monitor]
+      summary: Listar e-mails registrados
+      description: Inclui e-mails enviados pelo backend (SES/SMTP) e pelo frontend via Microsoft Graph, com sucesso ou falha.
+      operationId: monitorListEmails
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MonitorSearch'
+        - name: status
+          in: query
+          description: "Status do e-mail (ex.: failed)"
+          schema:
+            type: string
+            enum: [pending, queued, sent, delivered, opened, clicked, bounced, complained, failed]
+        - name: email_type
+          in: query
+          schema:
+            type: string
+            enum: [file_share, otp, approval_request, approval_granted, approval_rejected, expiration_warning, download_confirmation, welcome, system]
+        - $ref: '#/components/parameters/MonitorStartDate'
+        - $ref: '#/components/parameters/MonitorEndDate'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 50
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+        '422':
+          description: Filtro de data invalido
+
+  /monitor/emails/{email_id}:
+    get:
+      tags: [Monitor]
+      summary: Detalhar e-mail registrado
+      description: Retorna metadados, erro e contagem de arquivos do compartilhamento relacionado.
+      operationId: monitorGetEmail
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: email_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /monitor/export/users.csv:
+    get:
+      tags: [Monitor]
+      summary: Exportar usuarios em CSV
+      operationId: monitorExportUsersCsv
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MonitorSearch'
+        - name: user_type
+          in: query
+          description: internal ou external
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: Ativo/inativo
+          schema:
+            type: boolean
+        - name: is_supervisor
+          in: query
+          schema:
+            type: boolean
+        - name: is_admin
+          in: query
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/MonitorColumns'
+      responses:
+        '200':
+          description: Arquivo CSV (limitado a EXPORT_MAX_ROWS linhas)
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+
+  /monitor/export/shares.csv:
+    get:
+      tags: [Monitor]
+      summary: Exportar compartilhamentos em CSV
+      operationId: monitorExportSharesCsv
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MonitorSearch'
+        - name: status
+          in: query
+          description: pending, approved, active, rejected, expired
+          schema:
+            type: string
+        - $ref: '#/components/parameters/MonitorStartDate'
+        - $ref: '#/components/parameters/MonitorEndDate'
+        - $ref: '#/components/parameters/MonitorColumns'
+      responses:
+        '200':
+          description: Arquivo CSV (limitado a EXPORT_MAX_ROWS linhas)
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+        '422':
+          description: Filtro de data invalido
+
+  /monitor/export/logs.csv:
+    get:
+      tags: [Monitor]
+      summary: Exportar trilha de auditoria em CSV
+      operationId: monitorExportLogsCsv
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MonitorSearch'
+        - name: action
+          in: query
+          description: Tipo de acao
+          schema:
+            type: string
+        - name: user_id
+          in: query
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/MonitorStartDate'
+        - $ref: '#/components/parameters/MonitorEndDate'
+        - $ref: '#/components/parameters/MonitorColumns'
+      responses:
+        '200':
+          description: Arquivo CSV (limitado a EXPORT_MAX_ROWS linhas)
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+        '422':
+          description: Filtro de data invalido
+
+  /monitor/export/emails.csv:
+    get:
+      tags: [Monitor]
+      summary: Exportar e-mails em CSV
+      operationId: monitorExportEmailsCsv
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MonitorSearch'
+        - name: status
+          in: query
+          description: "Status do e-mail (ex.: failed)"
+          schema:
+            type: string
+            enum: [pending, queued, sent, delivered, opened, clicked, bounced, complained, failed]
+        - name: email_type
+          in: query
+          schema:
+            type: string
+            enum: [file_share, otp, approval_request, approval_granted, approval_rejected, expiration_warning, download_confirmation, welcome, system]
+        - $ref: '#/components/parameters/MonitorStartDate'
+        - $ref: '#/components/parameters/MonitorEndDate'
+        - $ref: '#/components/parameters/MonitorColumns'
+      responses:
+        '200':
+          description: Arquivo CSV (limitado a EXPORT_MAX_ROWS linhas)
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+        '422':
+          description: Filtro de data invalido
+
+  /monitor/tracking/by-email:
+    get:
+      tags: [Monitor]
+      summary: Rastrear usuario por e-mail
+      operationId: monitorTrackUserByEmail
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema:
+            type: string
+            format: email
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+
+  /monitor/tracking/{target_user_id}:
+    get:
+      tags: [Monitor]
+      summary: Rastrear atividade de um usuario
+      operationId: monitorTrackUser
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: target_user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /monitor/actions:
+    get:
+      tags: [Monitor]
+      summary: Listar tipos de acao registrados
+      operationId: monitorListActions
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+
+  /monitor/mip-diagnostico:
+    get:
+      tags: [Monitor]
+      summary: Diagnostico da integracao MIP
+      operationId: monitorMipDiagnostico
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+
+  /monitor/run-cleanup:
+    post:
+      tags: [Monitor]
+      summary: Executar limpeza de registros expirados
+      description: Remove compartilhamentos expirados, tokens e registros antigos, incluindo o historico de e-mails.
+      operationId: monitorRunCleanup
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
+
+  /monitor/cache/clear-oidc:
+    post:
+      tags: [Monitor]
+      summary: Limpar cache OIDC
+      operationId: monitorClearOidcCache
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Usuario sem a permissao audit:read (papel auditor)
 
   # ============================================================
   # EMAILS - Envio de Emails
@@ -1078,30 +1575,56 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /emails/otp:
+  /emails/log-external:
     post:
       tags: [Emails]
-      summary: Enviar email com OTP
-      operationId: sendOtpEmail
+      summary: Registrar e-mail enviado via Microsoft Graph
+      description: |
+        Usado pelas rotas Next.js apos tentar enviar via Graph, com sucesso ou falha.
+        Idempotente por message_id: retentativas com o mesmo ID nao duplicam o registro.
+      operationId: logExternalEmail
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [email, otp_code]
+              required: [to_email, subject]
               properties:
-                email:
+                message_id:
                   type: string
-                  format: email
-                otp_code:
+                  description: Gerado pelo backend se omitido
+                email_type:
                   type: string
-                expires_minutes:
+                  default: system
+                  enum: [file_share, otp, approval_request, approval_granted, approval_rejected, expiration_warning, download_confirmation, welcome, system]
+                to_email:
+                  type: string
+                subject:
+                  type: string
+                body_preview:
+                  type: string
+                body_html:
+                  type: string
+                status:
+                  type: string
+                  enum: [sent, delivered, failed, pending]
+                  default: sent
+                error_message:
+                  type: string
+                  maxLength: 1000
+                user_id:
                   type: integer
-                  default: 5
+                share_id:
+                  type: integer
       responses:
         '200':
-          description: OTP enviado
+          description: Registrado (ou ja registrado anteriormente)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   # ============================================================
   # DOWNLOAD - Portal Externo
@@ -1276,6 +1799,32 @@ components:
       description: Cookie de sessao para usuarios externos
 
   parameters:
+    MonitorSearch:
+      name: search
+      in: query
+      description: Busca textual
+      schema:
+        type: string
+    MonitorStartDate:
+      name: start_date
+      in: query
+      description: Data inicial (ISO 8601)
+      schema:
+        type: string
+        format: date-time
+    MonitorEndDate:
+      name: end_date
+      in: query
+      description: Data final (ISO 8601)
+      schema:
+        type: string
+        format: date-time
+    MonitorColumns:
+      name: columns
+      in: query
+      description: Colunas separadas por virgula
+      schema:
+        type: string
     userId:
       name: userId
       in: path
@@ -1834,86 +2383,7 @@ components:
         pagination:
           $ref: '#/components/schemas/Pagination'
 
-    CreateAuditLogRequest:
-      type: object
-      required: [action]
-      properties:
-        action:
-          type: string
-        level:
-          type: string
-          enum: [info, warning, error, critical]
-          default: info
-        user_id:
-          type: integer
-        share_id:
-          type: integer
-        file_id:
-          type: integer
-        ip_address:
-          type: string
-        user_agent:
-          type: string
-        detail:
-          type: string
 
-    MetricsResponse:
-      type: object
-      properties:
-        total_uploads:
-          type: integer
-        pending_approvals:
-          type: integer
-        approved_files:
-          type: integer
-        rejected_files:
-          type: integer
-        cancelled_files:
-          type: integer
-        expired_files:
-          type: integer
-        total_downloads:
-          type: integer
-        unique_downloaders:
-          type: integer
-        active_users:
-          type: integer
-        total_internal_users:
-          type: integer
-        total_external_users:
-          type: integer
-        storage_used:
-          type: string
-        storage_limit:
-          type: string
-        storage_percentage:
-          type: number
-        uploads_today:
-          type: integer
-        uploads_this_week:
-          type: integer
-        uploads_this_month:
-          type: integer
-        top_senders:
-          type: array
-          items:
-            type: object
-            properties:
-              name:
-                type: string
-              email:
-                type: string
-              count:
-                type: integer
-        top_recipients:
-          type: array
-          items:
-            type: object
-            properties:
-              email:
-                type: string
-              count:
-                type: integer
 
     # Email Schemas
     SendEmailRequest:

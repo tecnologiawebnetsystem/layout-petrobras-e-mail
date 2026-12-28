@@ -58,7 +58,7 @@ function CAv4CallbackContent() {
             email: user.email || "",
             name: user.name || "",
             userType,
-            isAdmin: user.role === "admin",
+            isAdmin: userType === "auditor",
             jobTitle: user.job_title || undefined,
             department: user.department || undefined,
             employeeId: user.employee_id || undefined,
@@ -66,6 +66,7 @@ function CAv4CallbackContent() {
             // Permissoes granulares e modulos retornados pelo CAv4 via authorization_service
             permissions: data.permissions ?? [],
             allowedModules: data.allowed_modules ?? [],
+            autoApprove: user.auto_approve === true,
             manager: user.manager
               ? {
                   id: String(user.manager.id),

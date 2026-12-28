@@ -21,7 +21,7 @@ import {
 // ── Helper: popula o store com um usuário de teste ────────────────────────────
 function setUser(
   permissions: string[],
-  userType: "internal" | "external" | "supervisor" | "admin" = "internal",
+  userType: "internal" | "external" | "supervisor" | "auditor" = "internal",
 ) {
   useAuthStore.setState({
     user: {
@@ -166,11 +166,11 @@ describe("useHasRole", () => {
     expect(result.current).toBe(false)
   })
 
-  it("admin deve retornar true apenas para role admin", () => {
-    act(() => setUser(["*"], "admin"))
-    const { result: isAdmin } = renderHook(() => useHasRole("admin"))
+  it("auditor deve retornar true apenas para role auditor", () => {
+    act(() => setUser(["*"], "auditor"))
+    const { result: isAuditor } = renderHook(() => useHasRole("auditor"))
     const { result: isSupervisor } = renderHook(() => useHasRole("supervisor"))
-    expect(isAdmin.current).toBe(true)
+    expect(isAuditor.current).toBe(true)
     expect(isSupervisor.current).toBe(false)
   })
 })

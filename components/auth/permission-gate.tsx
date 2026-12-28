@@ -24,7 +24,7 @@ interface PermissionGateProps {
    * Verificado quando nenhuma das props de permissão for satisfeita.
    * Suporta multi-role: usuário com roles=["supervisor","internal"] satisfaz ambos.
    */
-  roles?: Array<"internal" | "external" | "supervisor" | "admin">
+  roles?: Array<"internal" | "external" | "supervisor" | "auditor">
   /** Conteúdo renderizado quando o acesso é autorizado. */
   children: ReactNode
   /**
@@ -95,11 +95,11 @@ export function PermissionGate({
   const role2 = roles?.[2]
   const role3 = roles?.[3]
   const role4 = roles?.[4]
-  const hasRole0 = useHasRole((role0 ?? "internal") as "internal" | "external" | "supervisor" | "admin")
-  const hasRole1 = useHasRole((role1 ?? "internal") as "internal" | "external" | "supervisor" | "admin")
-  const hasRole2 = useHasRole((role2 ?? "internal") as "internal" | "external" | "supervisor" | "admin")
-  const hasRole3 = useHasRole((role3 ?? "internal") as "internal" | "external" | "supervisor" | "admin")
-  const hasRole4 = useHasRole((role4 ?? "internal") as "internal" | "external" | "supervisor" | "admin")
+  const hasRole0 = useHasRole((role0 ?? "internal") as "internal" | "external" | "supervisor" | "auditor")
+  const hasRole1 = useHasRole((role1 ?? "internal") as "internal" | "external" | "supervisor" | "auditor")
+  const hasRole2 = useHasRole((role2 ?? "internal") as "internal" | "external" | "supervisor" | "auditor")
+  const hasRole3 = useHasRole((role3 ?? "internal") as "internal" | "external" | "supervisor" | "auditor")
+  const hasRole4 = useHasRole((role4 ?? "internal") as "internal" | "external" | "supervisor" | "auditor")
 
   const hasMatchingRole = roles
     ? [

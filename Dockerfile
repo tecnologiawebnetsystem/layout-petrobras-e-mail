@@ -1,36 +1,38 @@
-# ---------- BUILDER ----------
-FROM registry.petrobras.com.br/imagens-devops/base/petro-node22-alpine:snapshot AS builder
+# =============================================================
+# STAGE 1: builder – instala dependências e gera build Next.js
+# =============================================================
+FROM imagens-base.petrobras.dev.br/petro-node24-alpine:latest AS builder
 
 WORKDIR /app
 
-# Dependências primeiro
+# Dependências primeiro 
 COPY package.json package-lock.json ./
 COPY .npmrc .npmrc
 
-RUN npm config set cafile /etc/ssl/certs/ca-certificates.crt \
-    && npm ci --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 
 # Código da aplicação
 COPY . .
 
-# Build + validação
+# Build Next.js (requer output: 'standalone' no next.config.js)
 RUN npm run build \
     && test -f .next/standalone/server.js
 
-# COPY --chown=nextjs:nodejs . .
+# =============================================================
+# STAGE 2: runner – imagem final mínima de produção
+# =============================================================
 
-# ---------- RUNNER ----------
-FROM registry.petrobras.com.br/imagens-devops/base/petro-node22-alpine:snapshot AS runner
+FROM imagens-base.petrobras.dev.br/petro-node24-alpine:latest AS runner
 
 WORKDIR /app
 
 ENV NODE_ENV=production \
     PORT=3000
 
-# Segurança básica (rodar como usuário não-root)
+# Segurança: executa como usuário não-root
 RUN addgroup -S nodejs && adduser -S nextjs -G nodejs
 
-# Copia apenas o necessário
+# Copia apenas os artefatos necessários do build (standalone)
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public

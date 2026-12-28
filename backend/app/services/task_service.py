@@ -1,4 +1,4 @@
-"""
+﻿"""
 task_service.py – Rotinas de ciclo de vida de compartilhamentos e usuários.
 
 Responsabilidades:
@@ -14,16 +14,16 @@ Responsabilidades:
 Como acionar em PRODUÇÃO
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-OPÇÃO 1 — Trigger manual via painel admin (já disponível)
-  POST /api/v1/admin/run-cleanup
-  Requer autenticação como administrador.
+OPÇÃO 1 — Trigger manual via painel Monitor (já disponível)
+  POST /api/v1/monitor/run-cleanup
+  Requer autenticação com a permissão audit:read.
   Use para executar pontualmente ou validar o comportamento em ambiente controlado.
 
 OPÇÃO 2 — Cron via sistema operacional (recomendado para produção simples)
   Crie um cron que faça HTTP POST para o endpoint acima:
 
     # /etc/cron.d/csa-cleanup
-    0 2 * * * root curl -s -X POST https://<host>/api/v1/admin/run-cleanup \
+    0 2 * * * root curl -s -X POST https://<host>/api/v1/monitor/run-cleanup \
       -H "Authorization: Bearer <TOKEN_ADMIN>" >> /var/log/csa-cleanup.log 2>&1
 
   Substitua <host> e <TOKEN_ADMIN> pelos valores de produção.
@@ -65,7 +65,7 @@ Sequência de execução do job
 from __future__ import annotations
 
 import logging
-from datetime import datetime, UTC, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from sqlmodel import Session, select, delete
@@ -152,7 +152,7 @@ def expire_overdue_shares(session: Session) -> dict[str, int]:
       - Envia e-mail de notificação ao criador do compartilhamento
     Retorna contagem de compartilhamentos expirados e arquivos removidos.
     """
-    now = datetime.now(UTC)
+    now = datetime.now()
     overdue = session.exec(
         select(Share).where(
             Share.status == ShareStatus.ACTIVE,
@@ -281,7 +281,7 @@ def purge_old_logs(session: Session) -> dict[str, int]:
     """
     from app.core.config import settings
 
-    now = datetime.now(UTC)
+    now = datetime.now()
     audit_deleted = 0
     email_log_deleted = 0
 

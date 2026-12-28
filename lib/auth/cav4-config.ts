@@ -1,6 +1,6 @@
 import { getClientEnv } from "@/lib/env"
 
-export type FrontendUserType = "internal" | "external" | "supervisor" | "admin"
+export type FrontendUserType = "internal" | "external" | "supervisor" | "auditor"
 
 export function isCav4Mode(): boolean {
   return (getClientEnv("NEXT_PUBLIC_AUTH_MODE") || "entra") === "cav4"
@@ -16,14 +16,14 @@ export function getCav4LoginPath(): string {
 
 export function mapRoleToUserType(role: string): FrontendUserType {
   const normalized = (role || "").toLowerCase()
-  if (normalized === "admin") return "admin"
+  if (normalized === "auditor" || normalized === "admin") return "auditor"
   if (normalized === "supervisor") return "supervisor"
   if (normalized === "external") return "external"
   return "internal"
 }
 
 export function resolvePostLoginRoute(userType: FrontendUserType): string {
-  if (userType === "admin") return "/admin"
+  if (userType === "auditor") return "/monitor"
   if (userType === "supervisor") return "/supervisor"
   if (userType === "external") return "/download"
   return "/upload"
@@ -31,7 +31,7 @@ export function resolvePostLoginRoute(userType: FrontendUserType): string {
 
 // Rotulo amigavel do perfil, usado nas mensagens de loading/redirecionamento.
 export function getUserTypeLabel(userType: FrontendUserType): string {
-  if (userType === "admin") return "Monitor"
+  if (userType === "auditor") return "Monitor"
   if (userType === "supervisor") return "Gestor"
   if (userType === "external") return "Usuário Externo"
   return "Remetente"

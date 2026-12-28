@@ -1,4 +1,4 @@
-"""
+﻿"""
 Rotas de compartilhamentos (shares).
 """
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, Request, UploadFile, Form, Query
@@ -6,8 +6,7 @@ import json
 import structlog
 from typing import List, Optional
 from sqlmodel import Session, select, func
-from datetime import datetime, UTC
-
+from datetime import datetime
 logger = structlog.get_logger(__name__)
 from pydantic import BaseModel
 
@@ -114,10 +113,10 @@ async def create_share_endpoint(
             user_agent=request.headers.get("User-Agent") if request else None,
         )
 
-        # Verifica aprovação automática por cargo ou por ser admin
-        auto_approve = has_auto_approve_job_title(user) or user.is_admin
+        # Verifica aprovação automática por cargo
+        auto_approve = has_auto_approve_job_title(user)
         if auto_approve:
-            now = datetime.now(UTC)
+            now = datetime.now()
             share.status = ShareStatus.ACTIVE
             share.approver_id = user.id
             share.approved_at = now
@@ -241,12 +240,11 @@ async def create_with_upload(
             mip_policy_token=mip_policy_token,
         )
 
-        # Se o criador é supervisor, aprova automaticamente
-        creator = user
-        if creator and creator.is_supervisor:
-            now = datetime.now(UTC)
+        # Verifica aprovação automática por cargo (AUTO_APPROVE_JOB_TITLES)
+        if has_auto_approve_job_title(user):
+            now = datetime.now()
             share.status = ShareStatus.ACTIVE
-            share.approver_id = creator.id
+            share.approver_id = user.id
             share.approved_at = now
             share.expires_at = now + timedelta(hours=share.expiration_hours)
             session.add(share)
@@ -266,40 +264,40 @@ async def create_with_upload(
             background_tasks.add_task(
                 send_share_approved_external_email,
                 share.external_email,
-                creator.name or "Supervisor",
+                user.name or "Supervisor",
                 files_count,
                 share.expires_at,
                 share.id,
             )
             background_tasks.add_task(
                 send_share_approved_requester_email,
-                creator.email,
-                creator.name or "Supervisor",
+                user.email,
+                user.name or "Supervisor",
                 share.external_email,
                 share.id,
-                creator.id,
+                user.id,
             )
             log_event(
                 session=session,
-                action="AUTO_APROVAR_SHARE_SUPERVISOR",
-                user_id=creator.id,
+                action="AUTO_APROVAR_SHARE_CARGO",
+                user_id=user.id,
                 share_id=share.id,
-                detail=f"supervisor_self_approved, files={files_count}",
+                detail=f"job_title={user.job_title or 'admin'}, files={files_count}",
                 ip=request.client.host if request else None,
                 user_agent=request.headers.get("User-Agent") if request else None,
             )
         else:
             # Notifica supervisor via e-mail (background — não bloqueia resposta)
-            if creator and creator.manager_id:
-                supervisor = session.get(User, creator.manager_id)
+            if user and user.manager_id:
+                supervisor = session.get(User, user.manager_id)
                 if supervisor:
                     files_count = len(new_uploads) if new_uploads else len(payload_obj.file_ids or [])
                     background_tasks.add_task(
                         send_supervisor_approval_request_email,
                         supervisor_email=supervisor.email,
                         supervisor_name=supervisor.name,
-                        requester_name=creator.name,
-                        requester_email=creator.email,
+                        requester_name=user.name,
+                        requester_email=user.email,
                         recipient_email=payload_obj.external_email,
                         files_count=files_count,
                         expiration_hours=payload_obj.expiration_hours,

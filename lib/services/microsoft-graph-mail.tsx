@@ -50,7 +50,8 @@ class MicrosoftGraphMailService {
       // console.log("[Graph Mail] Email enviado com sucesso")
       return {
         success: true,
-        messageId: "sent",
+        // sendMail retorna 202 sem ID; esta chave identifica apenas o registro local.
+        messageId: `graph_${crypto.randomUUID()}`,
       }
     } catch (error) {
       // console.error("[Graph Mail] Erro ao enviar email:", error)

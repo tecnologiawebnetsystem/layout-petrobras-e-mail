@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     app_port: int = 8080
     email_provider: str = "smtp_internal"  # ses | smtp_internal
     debug: bool = False
+    cors_allow_origins: str = ""
 
     # Remetente dos e-mails (obrigatório para ses e smtp_internal)
     mail_from: str | None = None
@@ -87,7 +88,6 @@ class Settings(BaseSettings):
     # Comparação case-insensitive e sem acento. Configurável via JSON ou CSV no .env.
     # Exemplo .env: AUTO_APPROVE_JOB_TITLES=["gerente geral","diretor","presidente"]
     auto_approve_job_titles: List[str] = [
-        "gerente geral",
         "gerente executivo(a)",
         "ouvidor(a)-geral da petrobras",
         "secretario(a)-geral da petrobras",
@@ -120,6 +120,13 @@ class Settings(BaseSettings):
     #   False (padrão): Permissivo — login prossegue mesmo sem Graph
     #   True: Restritivo — login bloqueado se Graph indisponível
     graph_required: bool = False
+
+    # Resiliencia das chamadas ao Entra ID/Graph (falhas transitorias de rede, 429 e 5xx).
+    # GRAPH_MAX_RETRIES e o total de tentativas na obtencao do token (1 = sem retry).
+    graph_token_timeout_seconds: float = 15.0
+    graph_http_timeout_seconds: float = 10.0
+    graph_max_retries: int = 3
+    graph_retry_backoff_seconds: float = 1.0
 
     # ── Retenção de logs (purge automático) ─────────────────────────────────
     # Número de dias que os registros da tabela `audit` são mantidos.

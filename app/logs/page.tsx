@@ -268,7 +268,7 @@ function LogsPage() {
 export default function LogsPageWrapper() {
   return (
     <ProtectedRoute
-      allowedUserTypes={["supervisor", "admin"]}
+      allowedUserTypes={["supervisor", "auditor"]}
       requiredPermissions={["report:read"]}
       pageLabel="Logs e Rastreamento"
     >

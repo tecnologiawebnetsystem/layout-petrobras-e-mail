@@ -12,7 +12,7 @@ import { resolvePostLoginRoute } from "@/lib/auth/cav4-config"
 
 interface ProtectedRouteProps {
   children: React.ReactNode
-  allowedUserTypes: Array<"internal" | "external" | "supervisor" | "admin"> 
+  allowedUserTypes: Array<"internal" | "external" | "supervisor" | "auditor">
   /**
    * Permissoes granulares exigidas (modelo RBAC CAv4).
    * Basta UMA das permissoes listadas estar presente para conceder acesso.

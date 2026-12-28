@@ -1,4 +1,4 @@
-"""
+﻿"""
 Testes unitários de local_auth_service — login, signup e bloqueio.
 Usa SQLite in-memory via fixtures do conftest.py.
 
@@ -9,8 +9,7 @@ Execução:
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timedelta, UTC
-
+from datetime import datetime, timedelta
 import pytest
 
 from app.models.credencial_local import CredentialLocal
@@ -159,7 +158,7 @@ class TestLogin:
             select(CredentialLocal).where(CredentialLocal.user_id == user.id)
         ).first()
         # Simula bloqueio já expirado
-        cred.blocked_until = datetime.now(UTC) - timedelta(minutes=1)
+        cred.blocked_until = datetime.now() - timedelta(minutes=1)
         session.add(cred)
         session.commit()
 

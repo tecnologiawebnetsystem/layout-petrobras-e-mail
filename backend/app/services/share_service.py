@@ -1,7 +1,7 @@
-import uuid
+﻿import uuid
 import unicodedata
 from sqlmodel import Session, select
-from datetime import datetime, UTC
+from datetime import datetime
 from typing import Iterable
 
 from app.core.config import settings
@@ -145,8 +145,8 @@ def create_share(
         raise ShareError("E-mail do destinatário externo é obrigatório.")
 
     # Verifica se o criador precisa de supervisor antes de criar o share.
-    # Usuários com cargo de aprovação automática ou administradores são isentos.
-    if not has_auto_approve_job_title(internal) and not internal.is_admin:
+    # Usuários com cargo de aprovação automática
+    if not has_auto_approve_job_title(internal):
         if not internal.manager_id:
             raise ShareNoSupervisorError(
                 "Não é possível criar o compartilhamento: você não possui um supervisor "
@@ -235,7 +235,7 @@ def create_share(
                     mime_type=mime_type,
                     upload_id=created_by_id,
                     status=True,
-                    created_at=datetime.now(UTC),
+                    created_at=datetime.now(),
                 )
                 session.add(rfile)
                 session.flush()  # obtém rfile.id sem commitar

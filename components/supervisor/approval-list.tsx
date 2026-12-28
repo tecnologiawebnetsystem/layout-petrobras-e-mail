@@ -50,9 +50,9 @@ export function ApprovalList({ uploads, onViewDetails, onClearFilters }: Approva
         >
           <CardContent className="p-6">
             <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-4 flex-1">
+              <div className="flex items-start gap-4 flex-1 min-w-0">
                 <div
-                  className={`p-3 rounded-xl ${
+                  className={`p-3 rounded-xl flex-shrink-0 ${
                     upload.status === "pending"
                       ? "bg-amber-100"
                       : upload.status === "approved"
@@ -71,7 +71,7 @@ export function ApprovalList({ uploads, onViewDetails, onClearFilters }: Approva
                   />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-3 mb-2">
+                  <div className="flex items-center gap-3 mb-2 min-w-0">
                     <h3 className="text-lg font-semibold text-foreground truncate">{upload.name}</h3>
                     <StatusBadge status={upload.status} />
                   </div>
@@ -105,7 +105,7 @@ export function ApprovalList({ uploads, onViewDetails, onClearFilters }: Approva
               <Button
                 variant="default"
                 size="sm"
-                className="bg-gradient-to-r from-primary to-secondary hover:from-primary/90 hover:to-secondary/90 gap-2"
+                className="bg-gradient-to-r from-primary to-secondary hover:from-primary/90 hover:to-secondary/90 gap-2 flex-shrink-0"
                 onClick={() => onViewDetails(upload.id)}
               >
                 <Eye className="h-4 w-4" />

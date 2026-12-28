@@ -1,7 +1,7 @@
-# login e integração com CAv4 – backend emite JWT interno após autenticação OIDC.
+﻿# login e integração com CAv4 – backend emite JWT interno após autenticação OIDC.
 from dataclasses import dataclass, field
 from typing import Optional, Literal
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta
 from sqlmodel import Session, select
 from fastapi.responses import JSONResponse
 from fastapi import HTTPException
@@ -21,6 +21,7 @@ from app.services.local_auth_service import (
 from app.services.audit_service import log_event
 from app.services.authorization_service import get_allowed_modules, resolve_permissions
 from app.services.cav4_auth_service import get_cav4_user_details
+from app.services.graph_service import enrich_graph_profile_by_upn
 
 logger = logging.getLogger(__name__)
 
@@ -50,10 +51,10 @@ def _pick_login_values(
 def resolve_primary_role(user: User) -> str:
     """
     Resolve o papel principal do usuario.
-    Prioridade: admin > supervisor > internal.
+    Prioridade: auditor > supervisor > internal.
     """
     if user.is_admin:
-        return "admin"
+        return "auditor"
     if user.is_supervisor:
         return "supervisor"
     return "internal"
@@ -91,7 +92,7 @@ def issue_internal_tokens(
         user_id=user.id,
         token_hash=hashlib.sha256(refresh_token_value.encode()).hexdigest(),
         token_type=TokenType.REFRESH,
-        expires_at=datetime.now(UTC) + timedelta(days=refresh_days),
+        expires_at=datetime.now() + timedelta(days=refresh_days),
         ip_address=ip,
         user_agent=user_agent,
         email=user.email,
@@ -143,7 +144,7 @@ def sync_user_from_access(
     user = session.exec(select(User).where(User.email == email)).first()
 
     role = access_info["role"]
-    is_admin = role == "admin"
+    is_admin = role == "auditor"
     is_supervisor = role == "supervisor"
 
     # Complementa dados com CAv4 quando Graph vier incompleto (ex.: job_title ausente).
@@ -159,8 +160,19 @@ def sync_user_from_access(
         cav4_info=cav4_user_info,
         fallback_login=user_login,
     )
-    resolved_job_title = graph_info.get("job_title") or (cav4_user_info or {}).get("job_title")
-    resolved_department = graph_info.get("department") or (cav4_user_info or {}).get("department")
+    # Se o Graph estiver disponível, confia nos dados dele como fonte canônica.
+    # Fallback para CAv4 apenas quando o Graph não retorna o campo (indisponível).
+    graph_available = graph_info.get("_graph_available", False)
+    resolved_job_title = (
+        graph_info.get("job_title")
+        if graph_available
+        else (graph_info.get("job_title") or (cav4_user_info or {}).get("job_title"))
+    )
+    resolved_department = (
+        graph_info.get("department")
+        if graph_available
+        else (graph_info.get("department") or (cav4_user_info or {}).get("department"))
+    )
 
     if not user:
         user = User(
@@ -175,7 +187,7 @@ def sync_user_from_access(
             login_cav4=resolved_login_cav4,
             photo_url=graph_info.get("photo_url"),
             status=True,
-            last_login=datetime.now(UTC),
+            last_login=datetime.now(),
         )
         session.add(user)
         session.flush()
@@ -196,11 +208,15 @@ def sync_user_from_access(
         user.is_admin = is_admin
         user.is_supervisor = False if is_admin else is_supervisor
         user.status = True
-        user.last_login = datetime.now(UTC)
+        user.last_login = datetime.now()
 
-        if resolved_job_title is not None:
+        # Dados organizacionais: sempre sobrescreve com o que vier do Graph/CAv4.
+        # Se Graph estiver disponível, confia nos dados dele (mesmo None = limpa).
+        # Se indisponível, mantém valor atual para não perder dados.
+        _update_if_graph = graph_available
+        if _update_if_graph or resolved_job_title is not None:
             user.job_title = resolved_job_title
-        if resolved_department is not None:
+        if _update_if_graph or resolved_department is not None:
             user.department = resolved_department
         if resolved_employee_id is not None:
             user.employee_id = resolved_employee_id
@@ -445,6 +461,138 @@ class LocalAuthProvider:
         resp = JSONResponse({"message": "Logout"})
         resp.delete_cookie("app_session")
         return resp
+
+
+def force_lookup_manager(
+    session: Session,
+    target_user: User,
+    request_ip: str | None = None,
+    request_ua: str | None = None,
+    triggered_by: User | None = None,
+) -> dict:
+    """
+    Forca a identificacao/vinculacao do gestor de um usuario via Microsoft Graph.
+
+    Destinado a uso por auditores/monitores que precisam resolver o gestor
+    de um usuario que esta sem manager_id vinculado na base.
+
+    Fluxo:
+      1. Usa o email do usuario alvo para buscar no Graph
+      2. Obtem o manager_email/manager_name via enrich_graph_profile_by_upn
+      3. Provisiona o gestor no banco se necessario e vincula manager_id
+
+    Returns:
+        dict com status, manager vinculado e diagnostico
+
+    Raises:
+        ValueError: se usuario alvo nao tem login_cav4/employee_id para lookup
+    """
+    login_for_graph = target_user.login_cav4 or target_user.employee_id
+    if not login_for_graph:
+        raise ValueError(
+            "Usuario alvo nao possui login_cav4 ou employee_id para consulta ao Graph."
+        )
+
+    upn = target_user.email
+    if not upn:
+        raise ValueError("Usuario alvo nao possui email para consulta ao Graph.")
+
+    # 1. Busca perfil enriquecido do usuario alvo no Graph (inclui manager)
+    graph_info = enrich_graph_profile_by_upn(upn=upn, employee_id=login_for_graph)
+
+    manager_email = graph_info.get("manager_email")
+    manager_name = graph_info.get("manager_name")
+    manager_employee_id = graph_info.get("manager_employee_id")
+    graph_available = graph_info.get("_graph_available", False)
+
+    result = {
+        "success": False,
+        "target_user_id": target_user.id,
+        "target_email": target_user.email,
+        "graph_available": graph_available,
+        "manager_linked": None,
+        "diagnostic": "",
+    }
+
+    if not graph_available:
+        result["diagnostic"] = "Microsoft Graph indisponivel. Tente novamente mais tarde."
+        return result
+
+    if not manager_email:
+        result["diagnostic"] = (
+            f"Graph respondeu mas nao retornou manager_email para o usuario {target_user.email}. "
+            "Verifique se o usuario possui gestor cadastrado no AD/Entra ID."
+        )
+        return result
+
+    # 2. Busca ou provisiona o gestor no banco (similar a logica em sync_user_from_access)
+    manager_user = session.exec(
+        select(User).where(User.email == manager_email)
+    ).first()
+
+    if not manager_user:
+        manager_user = User(
+            email=manager_email,
+            name=manager_name or manager_email.split("@")[0].replace(".", " ").title(),
+            type=TypeUser.INTERNAL,
+            is_supervisor=True,
+            is_admin=False,
+            employee_id=manager_employee_id,
+            login_cav4=manager_employee_id,
+            status=False,
+        )
+        session.add(manager_user)
+        session.flush()
+        logger.info(
+            "force_lookup_manager: gestor provisionado para subordinado=%s (manager=%s)",
+            target_user.email, manager_email,
+        )
+    else:
+        if manager_employee_id and not manager_user.employee_id:
+            manager_user.employee_id = manager_employee_id
+        if manager_employee_id and not manager_user.login_cav4:
+            manager_user.login_cav4 = manager_employee_id
+        if manager_name and (not manager_user.name or "@" in manager_user.name):
+            manager_user.name = manager_name
+        if not manager_user.is_supervisor:
+            manager_user.is_supervisor = True
+        session.add(manager_user)
+        session.flush()
+
+    # 3. Vincula manager_id ao usuario alvo
+    if target_user.manager_id != manager_user.id:
+        target_user.manager_id = manager_user.id
+        session.add(target_user)
+
+    session.commit()
+    session.refresh(target_user)
+
+    result["success"] = True
+    result["manager_linked"] = {
+        "id": manager_user.id,
+        "name": manager_user.name,
+        "email": manager_user.email,
+    }
+    result["diagnostic"] = (
+        f"Gestor {manager_user.name} ({manager_user.email}) "
+        f"vinculado com sucesso ao usuario {target_user.email}."
+    )
+
+    # Auditoria
+    log_event(
+        session=session,
+        action="FORCE_LOOKUP_MANAGER",
+        user_id=triggered_by.id if triggered_by else target_user.id,
+        detail=(
+            f"target_email={target_user.email}, target_id={target_user.id}, "
+            f"manager_email={manager_email}, manager_id={manager_user.id}, "
+            f"triggered_by={triggered_by.email if triggered_by else 'system'}"
+        ),
+        ip=request_ip,
+        user_agent=request_ua,
+    )
+
+    return result
 
 
 # ── Façade de autenticação ────────────────────────────────────────────────────

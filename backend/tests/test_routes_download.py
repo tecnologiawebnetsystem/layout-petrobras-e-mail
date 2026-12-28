@@ -1,4 +1,4 @@
-"""
+﻿"""
 Testes de rotas de download — usa FastAPI TestClient com mocks.
 Não requer credenciais AWS nem banco de dados real.
 
@@ -8,7 +8,7 @@ Execução:
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import datetime
 
 import pytest
 
@@ -92,8 +92,8 @@ def test_list_files(client):
         name           = "Compartilhamento Teste"
         description    = "Descrição"
         created_by_id  = 1
-        expires_at     = datetime(2099, 1, 1, tzinfo=UTC)
-        created_at     = datetime(2024, 1, 1, tzinfo=UTC)
+        expires_at     = datetime(2099, 1, 1)
+        created_at     = datetime(2024, 1, 1)
         external_email = TEST_EMAIL
 
     class _Token:
@@ -102,7 +102,7 @@ def test_list_files(client):
     class _Context:
         token = _Token()
         share = _Share()
-        now   = datetime(2024, 1, 1, tzinfo=UTC)
+        now   = datetime(2024, 1, 1)
 
     fastapi_app.dependency_overrides[get_external_access_context] = lambda: _Context()
     try:

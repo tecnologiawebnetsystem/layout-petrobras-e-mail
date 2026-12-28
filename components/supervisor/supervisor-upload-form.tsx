@@ -48,6 +48,8 @@ export function SupervisorUploadForm() {
     files: Array<{ name: string; size: string; type: string }>;
     expirationHours: number;
     senderEmail: string;
+    supervisorName?: string;
+    supervisorEmail?: string;
   } | null>(null);
 
   // O supervisor do supervisor (gerente do gerente)
@@ -225,6 +227,8 @@ export function SupervisorUploadForm() {
         })),
         expirationHours,
         senderEmail: user!.email,
+        supervisorName: user?.manager?.name,
+        supervisorEmail: user?.manager?.email,
       });
 
       setShowSuccess(true);

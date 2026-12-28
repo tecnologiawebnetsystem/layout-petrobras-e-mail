@@ -1,4 +1,4 @@
-"""
+﻿"""
 Rotas externas — autenticação OTP e operações de download para usuários externos.
 
 Prefixos:
@@ -24,7 +24,7 @@ from app.services.email_service import send_otp_email
 from app.models.user import User, TypeUser
 from app.models.share import ShareStatus
 from app.models.share_file import ShareFile
-from datetime import datetime, UTC
+from datetime import datetime
 
 # ── Routers ──────────────────────────────────────────────────────────────────
 
@@ -32,7 +32,7 @@ router_auth = APIRouter(prefix="/auth/external", tags=["Auth / External"])
 router = APIRouter(prefix="/external", tags=["External"])
 
 
-# ── Schemas ───────────────────────────────────────────────────────────────────
+# ── Schemas ──────────────────────────────────────────────────────────────────
 
 class RequestCode(BaseModel):
     email: EmailStr
@@ -181,7 +181,7 @@ def list_files(
         raise HTTPException(status_code=403, detail=str(e))
 
     share = token_obj.share
-    if not share or share.status != ShareStatus.ACTIVE or share.expires_at.replace(tzinfo=UTC) <= datetime.now(UTC):
+    if not share or share.status != ShareStatus.ACTIVE or share.expires_at <= datetime.now():
         # Share expirado ou inativo durante navegação: desativa o usuário se
         # não houver outro share ativo para o mesmo e-mail.
         deactivate_external_if_no_active_share(
@@ -249,7 +249,7 @@ def confirm_down(
 
     if not sf.downloaded:
         sf.downloaded = True
-        sf.downloaded_at = datetime.now(UTC)
+        sf.downloaded_at = datetime.now()
         session.add(sf)
         session.commit()
 

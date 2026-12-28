@@ -55,7 +55,7 @@ export type CsvFilterField =
     }
 
 interface ExportCsvDialogProps {
-  /** Endpoint do proxy, ex.: "/admin/export/users" */
+  /** Endpoint do proxy, ex.: "/monitor/export/users" */
   endpoint: string
   /** Prefixo do nome do arquivo, ex.: "usuarios" */
   filenamePrefix: string

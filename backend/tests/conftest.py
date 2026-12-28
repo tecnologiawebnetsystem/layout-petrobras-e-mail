@@ -1,4 +1,4 @@
-"""
+﻿"""
 conftest.py – Fixtures compartilhadas por todos os testes.
 
 Hierarquia de escopo (do mais duradouro ao mais curto):
@@ -13,7 +13,7 @@ import base64
 import os
 import sys
 import coverage
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta
 
 # Senhas das fixtures — codificadas para evitar detecção por secret scanners
 # (Gitleaks, Semgrep, SonarQube). Atualizar aqui e nos test files se mudar.
@@ -176,7 +176,7 @@ def usuario_externo(session) -> User:
 @pytest.fixture()
 def area(session, usuario_interno) -> SharedArea:
     a = SharedArea(
-        name="Área Teste",
+        name="Ãrea Teste",
         prefix_s3=f"areas/AUTO-{usuario_interno.id}/",
         applicant_id=usuario_interno.id,
         status=True,
@@ -194,7 +194,7 @@ def share_ativo(session, usuario_interno, area) -> Share:
         area_id=area.id,
         external_email="externo@example.com",
         created_by_id=usuario_interno.id,
-        expires_at=datetime.now(UTC) + timedelta(hours=24),
+        expires_at=datetime.now() + timedelta(hours=24),
         status=ShareStatus.ACTIVE,
         consumption_policy=TokenConsumption.AFTER_ALL,
     )
@@ -211,7 +211,7 @@ def share_expirado(session, usuario_interno, area) -> Share:
         area_id=area.id,
         external_email="externo@example.com",
         created_by_id=usuario_interno.id,
-        expires_at=datetime.now(UTC) - timedelta(hours=1),
+        expires_at=datetime.now() - timedelta(hours=1),
         status=ShareStatus.ACTIVE,
         consumption_policy=TokenConsumption.AFTER_ALL,
     )
@@ -219,6 +219,27 @@ def share_expirado(session, usuario_interno, area) -> Share:
     session.commit()
     session.refresh(s)
     return s
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# S3 falso em memória
+# ─────────────────────────────────────────────────────────────────────────────
+
+@pytest.fixture()
+def fake_s3(monkeypatch):
+    """Substitui get_s3_client por um client S3 em memória (sem AWS, sem moto)."""
+    from tests.fake_s3 import FakeS3Client
+
+    client = FakeS3Client()
+    # Módulos que importam get_s3_client por nome precisam de patch próprio.
+    for target in (
+        "app.services.s3_service.get_s3_client",
+        "app.services.share_service.get_s3_client",
+        "app.api.v1.routes_files.get_s3_client",
+    ):
+        monkeypatch.setattr(target, lambda: client)
+    return client
+
 
 def pytest_sessionfinish(session, exitstatus):
     cov = coverage.Coverage(data_file="/build/.coverage")

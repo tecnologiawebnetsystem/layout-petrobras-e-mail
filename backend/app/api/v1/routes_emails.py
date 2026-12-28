@@ -1,4 +1,4 @@
-"""
+﻿"""
 Rotas para gerenciamento de emails.
 Compativel com as chamadas do frontend Next.js.
 
@@ -6,15 +6,16 @@ Endpoints:
 - POST /v1/emails/send - Envia email via SES ou SMTP
 - GET /v1/emails/history - Lista historico de emails (persistido na tabela email_log)
 - GET /v1/emails/{message_id}/status - Status de um email especifico
-- POST /v1/emails/otp - Envia email com codigo OTP
 - POST /v1/emails/log-external - Registra email enviado externamente (via Graph)
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from pydantic import BaseModel, EmailStr
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, func
-from datetime import datetime, UTC
+from datetime import datetime
 from typing import Optional, List
+import json
 import uuid
 
 from app.db.session import get_session
@@ -47,12 +48,6 @@ class SendEmailRequest(BaseModel):
     attachments: Optional[List[EmailAttachment]] = None
 
 
-class OTPEmailRequest(BaseModel):
-    email: EmailStr
-    code: str
-    share_info: dict
-
-
 class LogExternalEmailRequest(BaseModel):
     """Schema para registrar emails enviados externamente (ex: via Microsoft Graph)."""
     message_id: Optional[str] = None
@@ -60,9 +55,18 @@ class LogExternalEmailRequest(BaseModel):
     to_email: str
     subject: str
     body_preview: Optional[str] = None
+    body_html: Optional[str] = None
     status: str = "sent"
+    error_message: Optional[str] = None
     user_id: Optional[int] = None
     share_id: Optional[int] = None
+
+
+def _body_metadata(body_html: Optional[str]) -> Optional[str]:
+    """Serializa o HTML completo enviado para visualizacao no Monitor (email_log.extra_metadata)."""
+    if not body_html:
+        return None
+    return json.dumps({"body_html": body_html}, ensure_ascii=False)
 
 
 # =====================================================
@@ -96,6 +100,7 @@ async def send_email(
         html_content = f"<html><body>{payload.body or ''}</body></html>"
     elif payload.body and not payload.html:
         html_content = f"<html><body><p>{payload.body}</p></body></html>"
+    sent_html = html_content or payload.body or ""
     
     # Envia email
     try:
@@ -103,7 +108,7 @@ async def send_email(
             send_custom_email(
                 to_email=recipient,
                 subject=payload.subject,
-                body_html=html_content or payload.body or "",
+                body_html=sent_html,
             )
     except Exception as e:
         # Registra falha na tabela email_log
@@ -118,7 +123,8 @@ async def send_email(
                 status=EmailStatus.FAILED,
                 error_message=str(e)[:1000],
                 user_id=current_user.id,
-                sent_at=datetime.now(UTC),
+                sent_at=datetime.now(),
+                extra_metadata=_body_metadata(sent_html),
             )
             session.add(email_log)
         session.commit()
@@ -129,7 +135,7 @@ async def send_email(
         )
     
     # Registra no banco de dados (tabela email_log)
-    now = datetime.now(UTC)
+    now = datetime.now()
     for recipient in payload.to:
         email_log = EmailLog(
             message_id=f"{message_id}_{recipient}" if len(payload.to) > 1 else message_id,
@@ -141,6 +147,7 @@ async def send_email(
             status=EmailStatus.SENT,
             user_id=current_user.id,
             sent_at=now,
+            extra_metadata=_body_metadata(sent_html),
         )
         session.add(email_log)
     session.commit()
@@ -284,117 +291,6 @@ def get_email_status(
 
 
 # =====================================================
-# POST /v1/emails/otp
-# =====================================================
-
-@router.post("/otp")
-async def send_otp_email(
-    payload: OTPEmailRequest,
-    session: Session = Depends(get_session),
-    request: Request = None,
-):
-    """
-    Envia email com codigo OTP para usuario externo.
-    Este endpoint nao requer autenticacao.
-    Persiste na tabela email_log.
-    """
-    share_info = payload.share_info
-    
-    # Template do email OTP
-    html_content = f"""
-    <html>
-    <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <div style="background: #006B3F; color: white; padding: 20px; text-align: center;">
-            <h1 style="margin: 0;">{settings.company_name}</h1>
-            <p style="margin: 5px 0;">Sistema de Transferencia Segura de Arquivos</p>
-        </div>
-        
-        <div style="padding: 30px; background: #f5f5f5;">
-            <h2 style="color: #333;">Codigo de Verificacao</h2>
-            
-            <p>Voce esta recebendo arquivos de <strong>{share_info.get('senderName', 'Usuario Petrobras')}</strong>.</p>
-            
-            <div style="background: white; border: 2px dashed #006B3F; padding: 20px; text-align: center; margin: 20px 0;">
-                <p style="margin: 0; color: #666;">Seu codigo de acesso:</p>
-                <h1 style="margin: 10px 0; font-size: 36px; letter-spacing: 5px; color: #006B3F;">{payload.code}</h1>
-            </div>
-            
-            <p style="color: #666; font-size: 14px;">
-                Este codigo expira em {share_info.get('expirationHours', 72)} horas.<br>
-                Se voce nao solicitou este acesso, ignore este email.
-            </p>
-            
-            <p><strong>Arquivo:</strong> {share_info.get('fileName', 'Compartilhamento')}</p>
-        </div>
-        
-        <div style="background: #333; color: #999; padding: 15px; text-align: center; font-size: 12px;">
-            <p style="margin: 0;">Este e um email automatico. Por favor, nao responda.</p>
-            <p style="margin: 5px 0;">{settings.company_name} - {settings.app_name}</p>
-        </div>
-    </body>
-    </html>
-    """
-    
-    message_id = f"otp_{uuid.uuid4().hex[:16]}"
-    
-    try:
-        send_custom_email(
-            to_email=payload.email,
-            subject=f"Codigo de Verificacao - {settings.company_name}",
-            body_html=html_content,
-        )
-    except Exception as e:
-        # Registra falha na tabela email_log
-        email_log = EmailLog(
-            message_id=message_id,
-            email_type=EmailType.OTP,
-            from_email=settings.from_email if hasattr(settings, 'from_email') else f"noreply@{settings.company_name}",
-            to_email=payload.email,
-            subject=f"Codigo de Verificacao - {settings.company_name}",
-            body_preview=f"OTP code sent to {payload.email}",
-            status=EmailStatus.FAILED,
-            error_message=str(e)[:1000],
-            share_id=share_info.get('shareId'),
-            sent_at=datetime.now(UTC),
-        )
-        session.add(email_log)
-        session.commit()
-        
-        raise HTTPException(
-            status_code=500,
-            detail=f"Erro ao enviar email OTP: {str(e)}"
-        )
-    
-    # Registra sucesso na tabela email_log
-    email_log = EmailLog(
-        message_id=message_id,
-        email_type=EmailType.OTP,
-        from_email=settings.from_email if hasattr(settings, 'from_email') else f"noreply@{settings.company_name}",
-        to_email=payload.email,
-        subject=f"Codigo de Verificacao - {settings.company_name}",
-        body_preview=f"OTP code sent to {payload.email}",
-        status=EmailStatus.SENT,
-        share_id=share_info.get('shareId'),
-        sent_at=datetime.now(UTC),
-    )
-    session.add(email_log)
-    session.commit()
-    
-    log_event(
-        session=session,
-        action="ENVIAR_OTP_EMAIL",
-        detail=f"to={payload.email}, message_id={message_id}",
-        ip=request.client.host if request else None,
-        user_agent=request.headers.get("User-Agent") if request else None
-    )
-    
-    return {
-        "success": True,
-        "message_id": message_id,
-    }
-
-
-# =====================================================
 # POST /v1/emails/log-external
 # =====================================================
 
@@ -435,7 +331,12 @@ async def log_external_email(
     email_status = status_map.get(payload.status, EmailStatus.SENT)
     
     message_id = payload.message_id or f"graph_{uuid.uuid4().hex[:16]}"
-    
+
+    # O frontend reenvia o mesmo message_id em retentativas; o registro e idempotente.
+    if session.exec(select(EmailLog.id).where(EmailLog.message_id == message_id)).first():
+        return {"success": True, "message_id": message_id}
+
+    failed = email_status == EmailStatus.FAILED
     email_log = EmailLog(
         message_id=message_id,
         email_type=email_type,
@@ -444,16 +345,23 @@ async def log_external_email(
         subject=payload.subject,
         body_preview=payload.body_preview[:500] if payload.body_preview else None,
         status=email_status,
+        error_message=payload.error_message[:1000] if payload.error_message else None,
         user_id=payload.user_id or current_user.id,
         share_id=payload.share_id,
-        sent_at=datetime.now(UTC),
+        sent_at=None if failed else datetime.now(),
+        extra_metadata=_body_metadata(payload.body_html),
     )
     session.add(email_log)
-    session.commit()
-    
+    try:
+        session.commit()
+    except IntegrityError:
+        # Retentativa concorrente ja gravou o mesmo message_id.
+        session.rollback()
+        return {"success": True, "message_id": message_id}
+
     log_event(
         session=session,
-        action="ENVIAR_EMAIL_GRAPH",
+        action="FALHA_ENVIO_EMAIL_GRAPH" if failed else "ENVIAR_EMAIL_GRAPH",
         user_id=current_user.id,
         share_id=payload.share_id,
         detail=f"to={payload.to_email}, subject={payload.subject[:50]}, type={payload.email_type}",

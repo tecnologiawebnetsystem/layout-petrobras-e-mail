@@ -1,8 +1,8 @@
-from fastapi import HTTPException, Depends, Request
+﻿from fastapi import HTTPException, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlmodel import Session, select
 from typing import Optional
-from datetime import datetime, UTC
+from datetime import datetime
 from app.db.session import get_session
 from app.models.user import User, TypeUser
 from app.utils.session_jwt import decode_app_jwt
@@ -57,7 +57,7 @@ def get_current_user(
 
     # Verificar expiracao explicita
     exp = data.get("exp")
-    if exp and datetime.fromtimestamp(exp, tz=UTC) < datetime.now(UTC):
+    if exp and datetime.fromtimestamp(exp) < datetime.now():
         raise HTTPException(status_code=401, detail="Token expirado.")
 
     # Busca usuario por user_id (preferencial) ou email
@@ -91,11 +91,11 @@ def require_supervisor(user: User = Depends(get_current_user)) -> User:
     return user
 
 
-def require_admin(user: User = Depends(get_current_user)) -> User:
+def require_auditor(user: User = Depends(get_current_user)) -> User:
     """
     Guard do painel de monitoramento/auditoria (CD_PAPEL_AUDITOR no CAV4).
 
-    CD_PAPEL_AUDITOR e "admin" são o mesmo papel — só diferem no nome.
+    CD_PAPEL_AUDITOR corresponde ao papel interno "auditor".
     O acesso é concedido pela permissão audit:read presente no JWT,
     retornada pelo CAV4 para este papel.
 
@@ -105,7 +105,7 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
     """
     permissions = getattr(user, "permissions", [])
     if "audit:read" not in permissions:
-        raise HTTPException(status_code=403, detail="Acesso restrito a administradores.")
+        raise HTTPException(status_code=403, detail="Acesso restrito a auditores.")
     return user
 
 

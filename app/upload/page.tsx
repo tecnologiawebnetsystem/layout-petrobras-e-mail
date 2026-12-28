@@ -61,6 +61,9 @@ export default function UploadPage() {
     files: Array<{ name: string; size: string; type: string }>;
     expirationHours: number;
     senderEmail: string;
+    supervisorName?: string;
+    supervisorEmail?: string;
+    autoApproved?: boolean;
   } | null>(null);
 
   // ── Estado do modal MIP ─────────────────────────────────────────────────────
@@ -198,6 +201,9 @@ export default function UploadPage() {
       files: filesMeta,
       expirationHours,
       senderEmail: user!.email,
+      supervisorName: user?.manager?.name,
+      supervisorEmail: user?.manager?.email,
+      autoApproved: user?.autoApprove,
     });
 
     setShowSuccess(true);
@@ -394,7 +400,7 @@ export default function UploadPage() {
 
           <div className="bg-card/50 backdrop-blur-sm rounded-2xl shadow-xl border p-10 space-y-8 relative overflow-hidden mt-8">
             <form onSubmit={handleSubmit} className="space-y-7">
-              <ApproverInfoCard userType={user?.userType} manager={user?.manager} />
+              <ApproverInfoCard autoApprove={user?.autoApprove} manager={user?.manager} />
 
               <RecipientField
                 value={recipient}

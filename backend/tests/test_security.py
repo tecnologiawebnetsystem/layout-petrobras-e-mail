@@ -1,4 +1,4 @@
-"""
+﻿"""
 Testes de segurança — broken access control, path traversal, IDOR e brute-force.
 Foca nos riscos OWASP Top 10 mais relevantes para este sistema.
 
@@ -9,8 +9,7 @@ Execução:
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timedelta, UTC
-
+from datetime import datetime, timedelta
 import pytest
 
 from app.models.share import Share, ShareStatus, TokenConsumption
@@ -51,7 +50,7 @@ def _criar_share(session, area, usuario_interno, email: str) -> Share:
         area_id=area.id,
         external_email=email,
         created_by_id=usuario_interno.id,
-        expires_at=datetime.now(UTC) + timedelta(hours=24),
+        expires_at=datetime.now() + timedelta(hours=24),
         status=ShareStatus.ACTIVE,
         consumption_policy=TokenConsumption.AFTER_ALL,
     )
@@ -94,6 +93,16 @@ class TestAcessoNaoAutorizado:
     def test_externo_nao_acessa_rota_audit(self, client):
         """Trilha de auditoria — dados sensíveis de acesso → 401 sem token."""
         response = client.get("/api/v1/audit/logs")
+        assert response.status_code == 401
+
+    @pytest.mark.parametrize(
+        "path",
+        ["/api/v1/monitor/dashboard", "/api/v1/monitor/mip-diagnostico"],
+        ids=["monitor", "mip-diagnostico"],
+    )
+    def test_monitor_exige_autenticacao(self, client, path):
+        """Painel Monitor → 401 sem token, não 404."""
+        response = client.get(path)
         assert response.status_code == 401
 
     def test_token_invalido_e_rejeitado(self, client):
@@ -163,6 +172,17 @@ class TestControlePorPapel:
         )
         response = client.get(
             "/api/v1/supervisor/pending",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 403
+
+    def test_interno_sem_audit_read_recebe_403_no_monitor(self, client, session):
+        """Usuário interno sem permissão audit:read → 403 em GET /monitor/dashboard."""
+        token = self._login_como_interno(
+            client, session, "rbac_monitor@petrobras.com.br", _SENHA_RBAC
+        )
+        response = client.get(
+            "/api/v1/monitor/dashboard",
             headers={"Authorization": f"Bearer {token}"},
         )
         assert response.status_code == 403
@@ -251,7 +271,7 @@ class TestOtp:
 
         otp, code = issue_otp(session, email=email)
         # Força expiração retroativa diretamente no banco
-        otp.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        otp.expires_at = datetime.now() - timedelta(seconds=1)
         session.add(otp)
         session.commit()
 

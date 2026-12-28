@@ -1,4 +1,4 @@
-"""
+﻿"""
 Rotas de autenticacao interna — modo local (dev/test) e refresh de token.
 
 Endpoints exclusivos para quando AUTH_MODE=local:
@@ -13,7 +13,7 @@ Em producao (AUTH_MODE=cav4) use o fluxo em /auth/cav4/* (OIDC/PKCE).
 Todas as acoes geram log de auditoria na tabela 'audit'.
 """
 
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -156,9 +156,7 @@ def refresh_token(
         raise HTTPException(status_code=401, detail="Refresh token invalido")
 
     expires_at = token_record.expires_at
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=UTC)
-    if datetime.now(UTC) > expires_at:
+    if datetime.now() > expires_at:
         token_record.used = True
         session.add(token_record)
         session.commit()
@@ -189,7 +187,7 @@ def refresh_token(
         user_id=user.id,
         token_hash=hash_token(new_refresh_token),
         token_type=TokenType.REFRESH,
-        expires_at=datetime.now(UTC) + timedelta(days=7),
+        expires_at=datetime.now() + timedelta(days=7),
         ip_address=request.client.host if request else None,
         user_agent=(request.headers.get("User-Agent") or "")[:500] if request else None,
         email=user.email,
@@ -240,11 +238,11 @@ def login_local(
     if not password_ok:
         raise HTTPException(status_code=401, detail="Credenciais invalidas")
 
-    user.last_login = datetime.now(UTC)
+    user.last_login = datetime.now()
     session.add(user)
     session.commit()
 
-    display_type = "admin" if user.is_admin else ("supervisor" if user.is_supervisor else str(user.type))
+    display_type = "auditor" if user.is_admin else ("supervisor" if user.is_supervisor else str(user.type))
     permissions = resolve_permissions([display_type])
     allowed_modules = get_allowed_modules(permissions)
 
@@ -264,7 +262,7 @@ def login_local(
         user_id=user.id,
         token_hash=hash_token(refresh_token_value),
         token_type=TokenType.REFRESH,
-        expires_at=datetime.now(UTC) + timedelta(days=7),
+        expires_at=datetime.now() + timedelta(days=7),
         ip_address=request.client.host if request else None,
         user_agent=(request.headers.get("User-Agent") or "")[:500] if request else None,
         email=user.email,

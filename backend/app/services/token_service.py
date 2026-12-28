@@ -1,7 +1,7 @@
-import secrets
+﻿import secrets
 import random
 import logging
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta
 from sqlmodel import Session, select
 from sqlalchemy import or_
 
@@ -34,7 +34,7 @@ def deactivate_external_if_no_active_share(
     if not user or user.type != TypeUser.EXTERNAL or not user.status:
         return False
 
-    now = datetime.now(UTC)
+    now = datetime.now()
     active_share = session.exec(
         select(Share).where(
             or_(
@@ -162,7 +162,7 @@ def deactivate_internal_if_all_shares_done(
     if user.is_admin:
         return False
 
-    now = datetime.now(UTC)
+    now = datetime.now()
 
     # Verifica se existe algum share não-terminal: PENDING ou ACTIVE dentro do prazo
     open_share = session.exec(
@@ -223,7 +223,7 @@ def issue_otp(session: Session, email: str, validity_minutes: int = 10, request_
         .where(
             Share.external_email == email,
             Share.status == ShareStatus.ACTIVE,
-            Share.expires_at > datetime.now(UTC)
+            Share.expires_at > datetime.now()
         )
         .order_by(Share.id.desc())
     ).first()
@@ -236,7 +236,7 @@ def issue_otp(session: Session, email: str, validity_minutes: int = 10, request_
             .where(
                 Share.external_email == email,
                 Share.status == ShareStatus.PENDING,
-                Share.expires_at > datetime.now(UTC),
+                Share.expires_at > datetime.now(),
             )
             .limit(1)
         ).first()
@@ -286,7 +286,7 @@ def issue_otp(session: Session, email: str, validity_minutes: int = 10, request_
 
     code = _generate_code_6_digit()
     code_hash = hash_secret(code)
-    expires_at = datetime.now(UTC) + timedelta(minutes=validity_minutes)
+    expires_at = datetime.now() + timedelta(minutes=validity_minutes)
 
     otp = TokenAccess(
         type=TypeToken.OTP,
@@ -333,11 +333,11 @@ def verify_otp(
         raise TokenError("OTP não encontrado ou já utilizado.")
     
     # cooldown ativo? (stored as naive in SQLite — compare via .replace)
-    if otp.blocked_until and otp.blocked_until.replace(tzinfo=UTC) > datetime.now(UTC):
+    if otp.blocked_until and otp.blocked_until > datetime.now():
         raise TokenError(f"Tentativas excedidas. Tente novamente após {otp.blocked_until.isoformat()}.")
 
     # Expiração
-    if otp.expires_at.replace(tzinfo=UTC) <= datetime.now(UTC):
+    if otp.expires_at <= datetime.now():
         raise TokenError("OTP expirado.")
 
     # Verificar hash
@@ -345,8 +345,7 @@ def verify_otp(
         otp.attempts += 1
         
         if otp.attempts >= max_attempts:
-            # Armazena como naive UTC para consistência com SQLite
-            otp.blocked_until = datetime.now(UTC) + timedelta(minutes=cooldown_minutes)
+            otp.blocked_until = datetime.now() + timedelta(minutes=cooldown_minutes)
         session.add(otp)
         session.commit()
         
@@ -365,7 +364,7 @@ def verify_otp(
 
 
     share = otp.share
-    if not share or share.status != ShareStatus.ACTIVE or share.expires_at.replace(tzinfo=UTC) <= datetime.now(UTC):
+    if not share or share.status != ShareStatus.ACTIVE or share.expires_at <= datetime.now():
         raise TokenError("Compartilhamento indisponível ou expirado.")
 
     # Registro do log da verificação
@@ -393,11 +392,11 @@ def issue_token_access(
     # Valida share
     share = otp.share
 
-    if not share or share.status != ShareStatus.ACTIVE or share.expires_at.replace(tzinfo=UTC) <= datetime.now(UTC):
+    if not share or share.status != ShareStatus.ACTIVE or share.expires_at <= datetime.now():
         raise TokenError("Compartilhamento indisponível ou expirado.")
 
     token_str = secrets.token_urlsafe(32)
-    expires_at = datetime.now(UTC) + timedelta(hours=validity_hours)
+    expires_at = datetime.now() + timedelta(hours=validity_hours)
 
     access = TokenAccess(
         type=TypeToken.ACCESS,
@@ -435,7 +434,7 @@ def get_token_access(session: Session, token_str: str) -> TokenAccess | None:
 def validate_token_access(token_obj: TokenAccess) -> None:
     if token_obj.used:
         raise TokenError("Token já utilizado.")
-    if token_obj.expires_at.replace(tzinfo=UTC) <= datetime.now(UTC):
+    if token_obj.expires_at <= datetime.now():
         raise TokenError("Token expirado.")
 
 

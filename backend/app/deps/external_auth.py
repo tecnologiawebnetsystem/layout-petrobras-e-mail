@@ -1,7 +1,7 @@
 from __future__ import annotations
  
 from dataclasses import dataclass
-from datetime import datetime, UTC
+from datetime import datetime
  
 from fastapi import Depends, HTTPException, Request
 from sqlmodel import Session
@@ -49,15 +49,14 @@ def get_external_access_context(
     if not share:
         raise HTTPException(status_code=404, detail="Compartilhamento nao encontrado.")
  
-    now = datetime.now(UTC)
+    now = datetime.now()
  
     if share.status not in (ShareStatus.APPROVED, ShareStatus.ACTIVE):
         raise HTTPException(status_code=403, detail="Compartilhamento nao esta mais disponivel.")
  
     expires_at = share.expires_at
     if expires_at:
-        exp = expires_at if expires_at.tzinfo else expires_at.replace(tzinfo=UTC)
-        if exp <= now:
+        if expires_at <= now:
             raise HTTPException(status_code=403, detail="Compartilhamento expirado.")
  
     return ExternalAccessContext(token=token_obj, share=share, now=now)

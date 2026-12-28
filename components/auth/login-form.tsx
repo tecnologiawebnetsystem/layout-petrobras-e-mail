@@ -59,8 +59,8 @@ export function LoginForm() {
   useEffect(() => {
     if (!isAuthenticated || !user) return;
     const dest =
-      user.userType === "admin"
-        ? "/admin"
+      user.userType === "auditor"
+        ? "/monitor"
         : user.userType === "supervisor"
           ? "/supervisor"
           : user.userType === "external"
@@ -254,9 +254,9 @@ export function LoginForm() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail ?? "Credenciais invalidas");
-      const userType: "internal" | "supervisor" | "admin" | "external" =
+      const userType: "internal" | "supervisor" | "auditor" | "external" =
         data.is_admin
-          ? "admin"
+          ? "auditor"
           : data.is_supervisor
             ? "supervisor"
             : "internal";

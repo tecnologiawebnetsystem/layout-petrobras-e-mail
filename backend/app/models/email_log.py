@@ -1,8 +1,8 @@
-"""
+﻿"""
 Modelo para rastreamento de emails enviados.
 """
 from sqlmodel import SQLModel, Field
-from datetime import datetime, UTC
+from datetime import datetime
 from typing import Optional
 from enum import Enum
 
@@ -69,7 +69,7 @@ class EmailLog(SQLModel, table=True):
     share_id: Optional[int] = Field(default=None, foreign_key="share.id", index=True)
     
     # Timestamps
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
     updated_at: Optional[datetime] = Field(default=None)
     
     # Metadados adicionais (JSON serializado)

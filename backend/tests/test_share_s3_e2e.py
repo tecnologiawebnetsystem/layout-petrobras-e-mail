@@ -1,4 +1,4 @@
-"""
+﻿"""
 Teste E2E: fluxo completo da aplicação contra o S3 REAL.
 
 Valida que:
@@ -18,8 +18,6 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import datetime, timedelta, UTC
-
 import pytest
 
 pytestmark = pytest.mark.integration

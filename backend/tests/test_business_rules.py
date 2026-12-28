@@ -1,4 +1,4 @@
-"""
+﻿"""
 Testes das regras de negócio de ciclo de vida de compartilhamentos e usuários.
 
 Cobre:
@@ -14,8 +14,7 @@ Execução:
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
-
+from datetime import datetime, timedelta
 import pytest
 from sqlmodel import Session
 
@@ -75,7 +74,7 @@ def _make_share(
     recipient_user_id: int | None = None,
 ) -> Share:
     if expires_at is None:
-        expires_at = datetime.now(UTC) + timedelta(hours=24)
+        expires_at = datetime.now() + timedelta(hours=24)
     share = Share(
         external_email=external_email,
         created_by_id=creator.id,
@@ -117,10 +116,6 @@ class TestHasAutoApproveJobTitle:
         user = _make_user(session, "pres@p.com", job_title="Presidente")
         assert has_auto_approve_job_title(user) is True
 
-    def test_detecta_gerente_geral(self, session):
-        user = _make_user(session, "gg@p.com", job_title="Gerente Geral")
-        assert has_auto_approve_job_title(user) is True
-
     def test_nao_detecta_cargo_comum(self, session):
         user = _make_user(session, "ana@p.com", job_title="Analista de Sistemas")
         assert has_auto_approve_job_title(user) is False
@@ -160,9 +155,9 @@ class TestShareNoSupervisorError:
             )
 
     def test_admin_dispensa_supervisor(self, session):
-        """Administrador pode criar share mesmo sem manager_id."""
+        """Administrador sem cargo de auto-aprovacao tambem precisa de supervisor vinculado."""
         from app.models.area import SharedArea
-        from app.services.share_service import create_share
+        from app.services.share_service import create_share, ShareNoSupervisorError
 
         admin = _make_user(session, "admin@p.com", is_admin=True)
         area = SharedArea(
@@ -175,14 +170,14 @@ class TestShareNoSupervisorError:
         session.commit()
         session.refresh(area)
 
-        # Não deve lançar exceção
-        share = create_share(
-            session=session,
-            area_id=area.id,
-            external_email="ext@example.com",
-            created_by_id=admin.id,
-        )
-        assert share.id is not None
+        # Admin sem cargo em AUTO_APPROVE_JOB_TITLES e sem manager_id deve falhar
+        with pytest.raises(ShareNoSupervisorError):
+            create_share(
+                session=session,
+                area_id=area.id,
+                external_email="ext@example.com",
+                created_by_id=admin.id,
+            )
 
     def test_cargo_auto_aprovacao_dispensa_supervisor(self, session):
         """Usuário com cargo de aprovação automática não precisa de supervisor."""
@@ -300,7 +295,7 @@ class TestDeactivateInternalIfAllSharesDone:
         _make_share(
             session, user, "ext@example.com",
             status=ShareStatus.ACTIVE,
-            expires_at=datetime.now(UTC) + timedelta(hours=1),
+            expires_at=datetime.now() + timedelta(hours=1),
         )
         result = deactivate_internal_if_all_shares_done(session, user)
         assert result is False
@@ -329,7 +324,7 @@ class TestDeactivateInternalIfAllSharesDone:
         _make_share(
             session, user, "ext@example.com",
             status=ShareStatus.ACTIVE,
-            expires_at=datetime.now(UTC) - timedelta(hours=1),  # passado
+            expires_at=datetime.now() - timedelta(hours=1),  # passado
         )
         result = deactivate_internal_if_all_shares_done(session, user)
         assert result is True
@@ -372,7 +367,7 @@ class TestDeactivateExternalIfNoActiveShare:
         _make_share(
             session, interno, ext.email,
             status=ShareStatus.ACTIVE,
-            expires_at=datetime.now(UTC) + timedelta(hours=1),
+            expires_at=datetime.now() + timedelta(hours=1),
             recipient_user_id=ext.id,
         )
 

@@ -375,7 +375,7 @@ export async function proxyDELETE(
  *
  * ```ts
  * export async function GET(request: NextRequest) {
- *   return proxyDownload(request, "/api/v1/admin/export/users.csv", {
+ *   return proxyDownload(request, "/api/v1/monitor/export/users.csv", {
  *     fallbackContentType: "text/csv; charset=utf-8",
  *     fallbackFilename: "usuarios.csv",
  *   })

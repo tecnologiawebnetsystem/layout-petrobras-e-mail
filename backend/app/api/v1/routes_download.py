@@ -1,4 +1,4 @@
-from datetime import datetime, UTC
+﻿from datetime import datetime
 import shutil
 import tempfile
 import zipfile as _zipfile
@@ -48,7 +48,7 @@ def verify_email(
     Se houver, envia codigo OTP para autenticacao.
     """
     email = payload.email.lower().strip()
-    now = datetime.now(UTC)
+    now = datetime.now()
     shares = session.exec(
         select(Share).where(
             Share.external_email == email,
@@ -217,8 +217,6 @@ def get_download_files(
             })
 
         exp_at = share.expires_at
-        if exp_at and not exp_at.tzinfo:
-            exp_at = exp_at.replace(tzinfo=UTC)
         remaining_seconds = int((exp_at - now).total_seconds()) if exp_at else 0
 
         result.append({
@@ -300,7 +298,7 @@ def get_download_url(
         not owner_share
         or owner_share.external_email != external_email
         or owner_share.status not in (ShareStatus.APPROVED, ShareStatus.ACTIVE)
-        or (owner_share.expires_at and owner_share.expires_at.replace(tzinfo=UTC) <= now)
+        or (owner_share.expires_at and owner_share.expires_at <= now)
     ):
         raise HTTPException(status_code=404, detail="Arquivo nao encontrado.")
 
@@ -316,7 +314,7 @@ def get_download_url(
 
     if not share_file.downloaded:
         share_file.downloaded = True
-        share_file.downloaded_at = datetime.now(UTC)
+        share_file.downloaded_at = datetime.now()
         session.add(share_file)
         session.commit()
         log_event(
@@ -334,7 +332,7 @@ def get_download_url(
         select(Share).where(
             Share.external_email == external_email,
             Share.status.in_([ShareStatus.APPROVED, ShareStatus.ACTIVE]),
-            Share.expires_at > datetime.now(UTC),
+            Share.expires_at > datetime.now(),
         )
     ).all()
     remaining = 0
@@ -418,7 +416,7 @@ def download_files_zip(
             not owner_share
             or owner_share.external_email != external_email
             or owner_share.status not in (ShareStatus.APPROVED, ShareStatus.ACTIVE)
-            or (owner_share.expires_at and owner_share.expires_at.replace(tzinfo=UTC) <= now)
+            or (owner_share.expires_at and owner_share.expires_at <= now)
         ):
             raise HTTPException(status_code=403, detail=f"Arquivo {sf_id} não disponível.")
 
@@ -432,7 +430,7 @@ def download_files_zip(
     for sf, _ in files_to_zip:
         if not sf.downloaded:
             sf.downloaded = True
-            sf.downloaded_at = datetime.now(UTC)
+            sf.downloaded_at = datetime.now()
             session.add(sf)
     session.commit()
 
@@ -441,7 +439,7 @@ def download_files_zip(
         select(Share).where(
             Share.external_email == external_email,
             Share.status.in_([ShareStatus.APPROVED, ShareStatus.ACTIVE]),
-            Share.expires_at > datetime.now(UTC),
+            Share.expires_at > datetime.now(),
         )
     ).all()
     remaining = 0

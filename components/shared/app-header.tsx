@@ -64,7 +64,7 @@ function getProfileTheme(userType: string | undefined): ProfileTheme {
         dotStyle: { backgroundColor: "#2f4f4f" },
         badgeStyle: { color: "#1e3535" },
       }
-    case "admin":
+    case "auditor":
       // Monitor → Azul Petrobras
       return {
         label: "Monitor",

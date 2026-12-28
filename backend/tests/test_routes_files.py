@@ -1,5 +1,5 @@
 """
-Testes de rotas de arquivos — usa moto (S3 mock) + FastAPI TestClient.
+Testes de rotas de arquivos — usa S3 falso em memória (tests/fake_s3.py) + FastAPI TestClient.
 
 Execução:
     pytest tests/test_routes_files.py -v
@@ -9,12 +9,10 @@ from __future__ import annotations
 
 import os
 import pytest
-import boto3
-from moto import mock_aws
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 
-# Credenciais fake para o moto antes de qualquer import da aplicação
+# Credenciais fake antes de qualquer import da aplicação
 os.environ.setdefault("AWS_REGION", "sa-east-1")
 os.environ.setdefault("AWS_DEFAULT_REGION", "sa-east-1")
 os.environ.setdefault("AWS_ACCESS_KEY_ID", "testing")
@@ -26,7 +24,6 @@ os.environ.setdefault("STORAGE_PROVIDER", "aws")
 from app.main import app
 from app.utils.authz import get_current_user
 from app.models.user import User, TypeUser
-from app.services.s3_service import S3_BUCKET
 from sqlmodel import SQLModel, create_engine
 
 
@@ -73,15 +70,9 @@ def client(_test_engine):
 
 
 @pytest.fixture()
-def mock_s3():
-    """Bucket S3 falso via moto para cada teste."""
-    with mock_aws():
-        s3 = boto3.client("s3", region_name="sa-east-1")
-        s3.create_bucket(
-            Bucket=S3_BUCKET,
-            CreateBucketConfiguration={"LocationConstraint": "sa-east-1"},
-        )
-        yield s3
+def mock_s3(fake_s3):
+    """Bucket S3 falso em memória para cada teste."""
+    return fake_s3
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -15,6 +15,7 @@ services:
     environment:
       ENV: development
       UVICORN_RELOAD: "true"
+      MIP_SDK_BASE_URL: http://mip-sdk-worker:8081
       # DATABASE_URL: postgresql://USER:PASS@HOST/DB?sslmode=require
       # AWS_SESSION_TOKEN: troque-por-chave-segura
       # STORAGE_PROVIDER: local

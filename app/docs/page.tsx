@@ -515,7 +515,7 @@ function VisaoGeralSection() {
           <div>
             <h2 className="text-2xl font-bold">Sobre o Sistema</h2>
             <p className="text-muted-foreground">
-              SCAC - Soluções de Compartilhamento de Arquivos Confidenciais
+              SCAC - Soluções de Compartilhamento de Arquivos Corporativos
             </p>
           </div>
         </div>
@@ -524,7 +524,7 @@ function VisaoGeralSection() {
           <p className="text-lg text-muted-foreground leading-relaxed">
             O{" "}
             <strong className="text-foreground">
-              SCAC - Soluções de Compartilhamento de Arquivos Confidenciais
+              SCAC - Soluções de Compartilhamento de Arquivos Corporativos
             </strong>{" "}
             da Petrobras é uma plataforma desenvolvida para permitir o
             compartilhamento controlado e auditado de documentos com usuários
@@ -934,7 +934,7 @@ function UsuarioInternoSection() {
             </div>
             <h3 className="text-2xl font-bold mb-2">SCAC</h3>
             <p className="text-muted-foreground mb-8">
-              Soluções de Compartilhamento de Arquivos Confidenciais - Petrobras
+              Soluções de Compartilhamento de Arquivos Corporativos - Petrobras
             </p>
 
             <div className="p-4 rounded-xl bg-gradient-to-r from-[#0078d4] to-[#106ebe] text-white cursor-pointer hover:opacity-90 transition-opacity shadow-lg">
@@ -2398,7 +2398,7 @@ function SupervisorSection() {
         </h2>
 
         <ScreenMockup
-          title="Auditoria - /admin (aba Logs)"
+          title="Auditoria - /monitor (aba Logs)"
           description="Logs de ações da sua equipe (acesso via painel de monitoramento)"
         >
           <div className="space-y-4">
@@ -2514,7 +2514,7 @@ function AdminGlobalSection() {
             <p className="text-muted-foreground">
               O Monitor é um colaborador Petrobras com a flag{" "}
               <code>is_admin=true</code>. Tem acesso ao painel{" "}
-              <code>/admin</code> com quatro abas: <strong>Dashboard</strong>,{" "}
+              <code>/monitor</code> com quatro abas: <strong>Dashboard</strong>,{" "}
               <strong>Usuários</strong>, <strong>Compartilhamentos</strong> e{" "}
               <strong>Logs</strong>.
             </p>
@@ -2560,7 +2560,7 @@ function AdminGlobalSection() {
         </p>
 
         <ScreenMockup
-          title="/admin — Aba Dashboard"
+          title="/monitor — Aba Dashboard"
           description="Visão geral do sistema com métricas e status"
         >
           <div className="space-y-4">
@@ -2639,7 +2639,7 @@ function AdminGlobalSection() {
         </p>
 
         <ScreenMockup
-          title="/admin — Aba Usuários"
+          title="/monitor — Aba Usuários"
           description="Gerenciamento de todos os usuários cadastrados"
         >
           <div className="space-y-4">
@@ -2673,12 +2673,6 @@ function AdminGlobalSection() {
                   <Badge key="a1" variant="default">
                     Não
                   </Badge>,
-                  <button
-                    key="b1"
-                    className="text-xs px-2 py-1 rounded border hover:bg-muted"
-                  >
-                    Promover
-                  </button>,
                 ],
                 [
                   <span key="n2" className="font-medium">
@@ -2693,26 +2687,12 @@ function AdminGlobalSection() {
                   <Badge key="a2" variant="success">
                     Sim
                   </Badge>,
-                  <button
-                    key="b2"
-                    className="text-xs px-2 py-1 rounded border hover:bg-muted"
-                  >
-                    Rebaixar
-                  </button>,
                 ],
               ]}
             />
           </div>
         </ScreenMockup>
 
-        <div className="mt-6">
-          <InfoBox type="info" title="Promover / Rebaixar Admin">
-            A promoção de admin é feita via{" "}
-            <code>PATCH /admin/users/&#123;id&#125;/admin</code>. O usuário
-            precisa ser do tipo <strong>remetente</strong> para receber a flag{" "}
-            <code>is_admin=true</code>.
-          </InfoBox>
-        </div>
       </section>
 
       {/* 4. Todos os Compartilhamentos */}
@@ -2731,7 +2711,7 @@ function AdminGlobalSection() {
         </p>
 
         <ScreenMockup
-          title="/admin — Aba Compartilhamentos"
+          title="/monitor — Aba Compartilhamentos"
           description="Visão geral de todos os compartilhamentos do sistema"
         >
           <div className="space-y-4">
@@ -2810,7 +2790,7 @@ function AdminGlobalSection() {
         </h2>
 
         <ScreenMockup
-          title="Aba Logs - /admin"
+          title="Aba Logs - /monitor"
           description="Registro completo de todas as ações do sistema"
         >
           <div className="space-y-4">
@@ -2932,7 +2912,7 @@ function AdminGlobalSection() {
         </h2>
 
         <ScreenMockup
-          title="Aba Rastreamento - /admin"
+          title="Aba Rastreamento - /monitor"
           description="Acompanhamento detalhado de atividades por usuário"
         >
           <div className="space-y-6">
@@ -3309,7 +3289,7 @@ export default function ManualDoUsuarioPage() {
                   Manual do Usuário
                 </h1>
                 <p className="text-xs sm:text-sm text-muted-foreground">
-                  SCAC - Soluções de Compartilhamento de Arquivos Confidenciais
+                  SCAC - Soluções de Compartilhamento de Arquivos Corporativos
                 </p>
               </div>
             </div>
@@ -3455,7 +3435,7 @@ export default function ManualDoUsuarioPage() {
               />
               <div className="text-sm">
                 <p className="font-medium">
-                  SCAC - Soluções de Compartilhamento de Arquivos Confidenciais
+                  SCAC - Soluções de Compartilhamento de Arquivos Corporativos
                 </p>
                 <p className="text-muted-foreground">Petrobras S.A.</p>
               </div>

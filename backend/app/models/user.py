@@ -1,8 +1,8 @@
-
+﻿
 
 from sqlmodel import SQLModel, Field, Relationship
 from enum import Enum
-from datetime import datetime, UTC
+from datetime import datetime
 from typing import List, Optional
 from pydantic import EmailStr
 from typing import TYPE_CHECKING
@@ -39,7 +39,7 @@ class User(SQLModel, table=True):
     is_supervisor: bool = Field(default=False)  # True = pode aprovar/rejeitar shares da sua área
     is_admin: bool = Field(default=False)  # True = acesso ao painel administrativo global
     status: bool = True
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
     last_login: Optional[datetime] = Field(default=None)
 
     # Relacionamentos

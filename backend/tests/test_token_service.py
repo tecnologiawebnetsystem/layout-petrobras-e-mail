@@ -1,4 +1,4 @@
-"""
+﻿"""
 Testes unitários de token_service — OTP e ACCESS.
 Usa SQLite in-memory via fixtures do conftest.py.
 
@@ -8,8 +8,7 @@ Execução:
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
-
+from datetime import datetime, timedelta
 import pytest
 from app.models.share import Share, ShareStatus, TokenConsumption
 from app.models.token_access import TypeToken
@@ -58,7 +57,7 @@ class TestIssueOtp:
             area_id=area.id,
             external_email="cancelado@example.com",
             created_by_id=usuario_interno.id,
-            expires_at=datetime.now(UTC) + timedelta(hours=24),
+            expires_at=datetime.now() + timedelta(hours=24),
             status=ShareStatus.CANCELED,
             consumption_policy=TokenConsumption.AFTER_ALL,
         )
@@ -85,7 +84,7 @@ class TestIssueOtp:
         # Verifica que expires_at do OTP é calculado corretamente com base
         # no parâmetro validity_minutes. Margem de ±10s para tempo de execução.
         otp, _ = issue_otp(session, email=share_ativo.external_email, validity_minutes=5)
-        delta = otp.expires_at.replace(tzinfo=UTC) - datetime.now(UTC)
+        delta = otp.expires_at - datetime.now()
         # Deve expirar em aprox. 5 minutos
         assert timedelta(minutes=4, seconds=50) <= delta <= timedelta(minutes=5, seconds=10)
 
@@ -133,7 +132,7 @@ class TestVerifyOtp:
         # A expiração é forçada manualmente reescrevendo o campo no banco.
         otp, code = issue_otp(session, email=share_ativo.external_email, validity_minutes=1)
         # Força expiracão
-        otp.expires_at = datetime.now(UTC) - timedelta(minutes=2)
+        otp.expires_at = datetime.now() - timedelta(minutes=2)
         session.add(otp)
         session.commit()
 
@@ -174,7 +173,7 @@ class TestIssueTokenAccess:
         otp_verified = verify_otp(session, email=share_ativo.external_email, code=code)
         access = issue_token_access(session, otp=otp_verified, validity_hours=24)
 
-        delta = access.expires_at.replace(tzinfo=UTC) - datetime.now(UTC)
+        delta = access.expires_at - datetime.now()
         assert timedelta(hours=23, minutes=55) <= delta <= timedelta(hours=24, minutes=5)
 
     def test_falha_se_share_expirado(self, session, area, usuario_interno):
@@ -183,7 +182,7 @@ class TestIssueTokenAccess:
             area_id=area.id,
             external_email="expirado2@example.com",
             created_by_id=usuario_interno.id,
-            expires_at=datetime.now(UTC) + timedelta(minutes=2),
+            expires_at=datetime.now() + timedelta(minutes=2),
             status=ShareStatus.ACTIVE,
             consumption_policy=TokenConsumption.AFTER_ALL,
         )
@@ -194,7 +193,7 @@ class TestIssueTokenAccess:
         otp_verified = verify_otp(session, email="expirado2@example.com", code=code)
 
         # Expira o share após o OTP ser verificado
-        share.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        share.expires_at = datetime.now() - timedelta(minutes=1)
         session.add(share)
         session.commit()
 

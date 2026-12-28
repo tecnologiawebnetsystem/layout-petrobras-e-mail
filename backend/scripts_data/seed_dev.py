@@ -1,4 +1,4 @@
-"""
+﻿"""
 seed_dev.py – Popula o banco de desenvolvimento com dados mínimos para testar
 o fluxo completo: INTERNO cria share → SUPERVISOR aprova → EXTERNO recebe OTP → download.
 
@@ -22,8 +22,7 @@ Uso:
 import os
 import posixpath
 import secrets
-from datetime import datetime, UTC
-
+from datetime import datetime
 from botocore.exceptions import ClientError, NoCredentialsError
 from dotenv import load_dotenv
 from sqlmodel import Session, select
@@ -216,7 +215,7 @@ def _upload_s3_file(
         mime_type=mime_type,
         upload_id=internal_id,
         status=True,
-        created_at=datetime.now(UTC),
+        created_at=datetime.now(),
     )
     session.add(rfile)
     session.commit()

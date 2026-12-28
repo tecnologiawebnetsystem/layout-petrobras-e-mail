@@ -11,9 +11,7 @@ logger = logging.getLogger(__name__)
 #
 #   Código CAV4            │ Papel interno  │ Permissões reais (CAV4)
 #   ───────────────────────┼────────────────┼────────────────────────────────
-#   CD_PAPEL_AUDITOR       │ admin          │ audit:read
-#                          │                │ Nota: "auditor" e "admin" são o
-#                          │                │ mesmo papel — confusão de nomes.
+#   CD_PAPEL_AUDITOR       │ auditor        │ audit:read
 #                          │                │ Usado para acessar o painel de
 #                          │                │ monitoramento da aplicação.
 #   CD_PAPEL_SUPERVISOR    │ supervisor     │ shares:*, file:upload/download,
@@ -28,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 ROLE_PERMISSIONS = {
     # CD_PAPEL_AUDITOR
-    "admin": [
+    "auditor": [
         "audit:read",
     ],
 
@@ -74,7 +72,7 @@ MODULE_ACTIVATION_RULES: dict[str, list[str]] = {
     "logs":              ["report:read"],
     "auditoria":         ["audit:read"],
     "download":          ["file:download"],
-    "admin":             ["audit:read"],   # módulo admin ativado por audit:read
+    "monitor":           ["audit:read"],
 }
 
 

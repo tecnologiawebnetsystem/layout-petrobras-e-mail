@@ -5,7 +5,7 @@ import hashlib
 import logging
 import secrets
 import ssl
-import unicodedata
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 from urllib.parse import quote
 
@@ -383,14 +383,14 @@ def resolve_roles_from_cav4(login: str, access_token: str) -> dict[str, Any]:
     atribuição direta — a aplicação não precisa saber a origem.
 
     Papéis verificados (em ordem de prioridade):
-      CD_PAPEL_AUDITOR    → "admin"
+      CD_PAPEL_AUDITOR    → "auditor"
       CD_PAPEL_SUPERVISOR → "supervisor"
       CD_PAPEL_USUARIO    → "internal"
 
     Retorna dict compatível com resolve_access_from_cav4_roles():
       {
         "authorized": bool,
-        "role": str | None,      — papel principal (admin > supervisor > internal)
+        "role": str | None,      — papel principal (auditor > supervisor > internal)
         "all_roles": list[str],  — todos os papéis encontrados (acumulativo)
         "is_admin": bool,
         "is_supervisor": bool,
@@ -398,11 +398,8 @@ def resolve_roles_from_cav4(login: str, access_token: str) -> dict[str, Any]:
       }
     """
     # Mapeamento: lista de códigos CAv4 → papel interno
-    # Usa as mesmas listas já configuradas no .env (cav4_*_role_names),
-    # eliminando variáveis redundantes. Cada lista pode ter múltiplos códigos;
-    # basta um deles retornar true para o papel ser concedido.
     role_checks: list[tuple[list[str], str]] = [
-        (settings.cav4_admin_role_names,      "admin"),
+        (settings.cav4_admin_role_names,      "auditor"),
         (settings.cav4_supervisor_role_names, "supervisor"),
         (settings.cav4_internal_role_names,   "internal"),
     ]
@@ -410,11 +407,11 @@ def resolve_roles_from_cav4(login: str, access_token: str) -> dict[str, Any]:
     all_roles: list[str] = []
     errors: list[str] = []
 
-    for role_codes, internal_role in role_checks:
-        role_granted = False
+
+    def _check_role_group(role_codes: list[str], internal_role: str) -> tuple[str | None, list[str]]:
+        """Verifica um grupo de role_codes; retorna (internal_role | None, errors)."""
+        local_errors: list[str] = []
         for role_code in role_codes:
-            if role_granted:
-                break
             try:
                 has_role = cav4_client.check_user_has_role(
                     token=access_token,
@@ -426,16 +423,33 @@ def resolve_roles_from_cav4(login: str, access_token: str) -> dict[str, Any]:
                     login, role_code, has_role,
                 )
                 if has_role:
-                    role_granted = True
+                    return (internal_role, local_errors)
             except Cav4ClientError as exc:
                 logger.warning(
                     "CAV4_ROLE_CHECK_FAILED login=%s role_code=%s erro=%s",
                     login, role_code, exc,
                 )
-                errors.append(role_code)
+                local_errors.append(role_code)
+        return (None, local_errors)
 
-        if role_granted:
-            all_roles.append(internal_role)
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        future_to_role = {
+            executor.submit(_check_role_group, role_codes, internal_role): internal_role
+            for role_codes, internal_role in role_checks
+        }
+        for future in as_completed(future_to_role):
+            try:
+                granted_role, group_errors = future.result()
+                if granted_role:
+                    all_roles.append(granted_role)
+                errors.extend(group_errors)
+            except Exception as exc:
+                internal = future_to_role[future]
+                logger.error(
+                    "CAV4_ROLE_CHECK_THREAD_FAILED role=%s erro=%s", internal, exc
+                )
+                errors.append(internal)
+    # ─────────────────────────────────────────────────────────────────────
 
     if not all_roles and errors:
         # Todas as chamadas falharam por infra — não é 403, é indisponibilidade
@@ -459,8 +473,8 @@ def resolve_roles_from_cav4(login: str, access_token: str) -> dict[str, Any]:
             "source": "cav4_direct_check",
         }
 
-    # Papel principal segue prioridade: admin > supervisor > internal
-    priority = ["admin", "supervisor", "internal"]
+    # Papel principal segue prioridade: auditor > supervisor > internal
+    priority = ["auditor", "supervisor", "internal"]
     primary_role = next((r for r in priority if r in all_roles), all_roles[0])
 
     logger.info(
@@ -472,7 +486,7 @@ def resolve_roles_from_cav4(login: str, access_token: str) -> dict[str, Any]:
         "authorized": True,
         "role": primary_role,
         "all_roles": all_roles,
-        "is_admin": "admin" in all_roles,
+        "is_admin": "auditor" in all_roles,
         "is_supervisor": "supervisor" in all_roles,
         "source": "cav4_direct_check",
     }

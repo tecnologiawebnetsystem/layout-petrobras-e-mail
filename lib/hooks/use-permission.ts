@@ -51,7 +51,7 @@ export function useHasAllPermissions(perms: string[]): boolean {
  * Verifica tanto `user.roles[]` (multi-role) quanto `user.userType` (compatibilidade).
  */
 export function useHasRole(
-  role: "internal" | "external" | "supervisor" | "admin",
+  role: "internal" | "external" | "supervisor" | "auditor",
 ): boolean {
   const userType = useAuthStore((s) => s.user?.userType)
   return userType === role

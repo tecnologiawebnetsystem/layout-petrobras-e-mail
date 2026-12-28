@@ -1,3 +1,44 @@
+# ── Fix IPv6 Happy Eyeballs (deve vir antes de qualquer import de msal/httpx/requests) ──
+# Em ambientes AWS/RIC sem rota IPv6, a tentativa de conexão via AAAA trava por ~240-360 s
+# antes de cair para IPv4. Forçamos urllib3 e o getaddrinfo (httpx/asyncio) a preferir apenas IPv4.
+import socket
+import urllib3.util.connection as _urllib3_conn
+
+
+def _force_urllib3_ipv4() -> None:
+    """Força urllib3 a usar apenas IPv4, substituindo getaddrinfo por gethostbyname."""
+    if getattr(_urllib3_conn, "_ipv4_forced_scac", False):
+        return
+    _orig_create_connection = _urllib3_conn.create_connection
+
+    def _create_connection_ipv4(address, *args, **kwargs):
+        host, port = address
+        return _orig_create_connection((socket.gethostbyname(host), port), *args, **kwargs)
+
+    _urllib3_conn.create_connection = _create_connection_ipv4
+    _urllib3_conn._ipv4_forced_scac = True
+
+
+def _prefer_ipv4_getaddrinfo() -> None:
+    """Cobre o que urllib3 não cobre (httpx, asyncio, smtplib): descarta AAAA, exceto se o host só tiver IPv6."""
+    if getattr(socket, "_ipv4_preferred_scac", False):
+        return
+    _orig_getaddrinfo = socket.getaddrinfo
+
+    def _getaddrinfo_ipv4(host, port, family=0, type=0, proto=0, flags=0):
+        results = _orig_getaddrinfo(host, port, family, type, proto, flags)
+        if family not in (0, socket.AF_UNSPEC):
+            return results
+        ipv4 = [r for r in results if r[0] == socket.AF_INET]
+        return ipv4 or results
+
+    socket.getaddrinfo = _getaddrinfo_ipv4
+    socket._ipv4_preferred_scac = True
+
+
+_force_urllib3_ipv4()
+_prefer_ipv4_getaddrinfo()
+
 # ponto de entrada da aplicacao
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
@@ -8,7 +49,6 @@ from app.core.config import settings
 
 from fastapi.responses import FileResponse
 from pathlib import Path
-import os
 import re
 
 # Whitelist de segmentos de chave/arquivo aceitos no download local (sem "/", "\" ou "..").
@@ -31,7 +71,7 @@ from app.api.v1 import (
     routes_notifications,
     routes_download,
     routes_emails,
-    routes_admin,
+    routes_monitor,
     routes_mip_auth,
 )
 
@@ -103,7 +143,7 @@ API RESTful para compartilhamento seguro de arquivos da Petrobras com usuários 
         {"name": "Download", "description": "Portal de download para usuários externos"},
         {"name": "Areas", "description": "Gerenciamento de áreas/departamentos"},
         {"name": "External", "description": "Endpoints para acesso externo"},
-        {"name": "Admin", "description": "Painel administrativo global (requer is_admin=True)"},
+        {"name": "Monitor", "description": "Auditoria global e ações de manutenção (requer audit:read)"},
     ],
     docs_url=_docs_url,
     redoc_url=_redoc_url,
@@ -113,34 +153,34 @@ API RESTful para compartilhamento seguro de arquivos da Petrobras com usuários 
 
 # ── CORS ─────────────────────────────────────────────────────────────────────
 # ATENÇÃO: allow_origins=["*"] com allow_credentials=True é proibido pelo padrão
-# CORS (browsers rejeitam). Em produção, definir CORS_ALLOW_ORIGINS no .env.
-# Formato: "https://app.petrobras.com.br,https://outro.petrobras.com.br"
-_raw_origins = os.getenv("CORS_ALLOW_ORIGINS", "")
+# CORS (browsers rejeitam). CORS_ALLOW_ORIGINS aceita origens extras em CSV, sem paths.
+_raw_origins = settings.cors_allow_origins
 _allow_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 
-# Fallback seguro: em dev (DEBUG=true) aceita localhost; em produção exige config explícita.
-if not _allow_origins:
-    if settings.debug:
-        _allow_origins = [
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-            "http://localhost:8080",
-            "http://127.0.0.1:8080",
-        ]
-    else:
-        import logging as _logging
-        _logging.getLogger(__name__).warning(
-            "CORS_ALLOW_ORIGINS não configurado. Requisições cross-origin serão bloqueadas."
-        )
-        _allow_origins = []
+# Em desenvolvimento, mantém localhost permitido mesmo com origens extras configuradas.
+if settings.debug:
+    _allow_origins.extend([
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
+    ])
+elif not _allow_origins:
+    import logging as _logging
+    _logging.getLogger(__name__).warning(
+        "CORS_ALLOW_ORIGINS não configurado. Apenas origens oficiais SCAC serão permitidas."
+    )
 
-# Ambientes Petrobras são sempre adicionados quando a variável não foi definida manualmente.
-# Em produção, defina CORS_ALLOW_ORIGINS explicitamente para controle total.
+# Origens confiáveis autorizadas a chamar a API pelo browser.
+# CORS_ALLOW_ORIGINS permite acrescentar origens específicas.
 _petrobras_origins = [
     "https://scac-dsv.petrobras.com.br",   # Desenvolvimento
     "https://scac-hmg.petrobras.com.br",   # Homologação
+    "https://scac-internal-hmg.petrobras.com.br",
     "https://scac-tst.petrobras.com.br",   # Teste
     "https://scac.petrobras.com.br",       # Produção
+    "https://fwca-apps.petrobras.com.br",  # Aplicações FWCA
+    "https://authz.petrobras.com.br",      # Host do discovery OIDC
 ]
 for _o in _petrobras_origins:
     if _o not in _allow_origins:
@@ -191,8 +231,8 @@ app.include_router(routes_internal_auth.router, prefix=prefix_v1, tags=["Auth / 
 # Auth CAv4 (OIDC)
 app.include_router(routes_cav4_auth.router, prefix=prefix_v1, tags=["Auth / CAv4"])
 
-# Admin — Super Administrador Global
-app.include_router(routes_admin.router, prefix=prefix_v1, tags=["Admin"])
+# Monitor — auditoria global e ações pontuais de manutenção
+app.include_router(routes_monitor.router, prefix=prefix_v1, tags=["Monitor"])
 
 # MIP Auth — Device Code Flow para tokens de usuario (arquivos Confidencial)
 app.include_router(routes_mip_auth.router, prefix=prefix_v1, tags=["MIP Auth"])

@@ -3,6 +3,7 @@
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 import boto3
 import aiosmtplib
+import json
 import logging
 import uuid
 from email.message import EmailMessage
@@ -40,9 +41,12 @@ def _log_email(
     user_id: int | None,
     status: str,          # "sent" | "failed"
     error_message: str | None = None,
+    metadata: dict | None = None,
 ) -> None:
     """
     Persiste um registro em EmailLog usando sessão própria (seguro para BackgroundTasks).
+    O HTML completo e os metadados do envio ficam em extra_metadata (JSON) para
+    visualização no Monitor.
     Nunca propaga exceções — falha de log não deve interromper fluxo.
     """
     try:
@@ -75,6 +79,11 @@ def _log_email(
                 error_message=error_message,
                 share_id=share_id,
                 user_id=user_id,
+                extra_metadata=json.dumps(
+                    {"body_html": body, **(metadata or {})},
+                    ensure_ascii=False,
+                    default=str,
+                ),
             )
             db.add(entry)
             db.commit()
@@ -89,6 +98,7 @@ def send_email_ses(subject: str, recipients: list[str], body: str):
         aws_access_key_id=settings.aws_access_key_id,
         aws_secret_access_key=settings.aws_secret_access_key,
         aws_session_token=settings.aws_session_token or None,
+        verify=settings.ca_ssl_cert_file or None,
     )
     client.send_email(
         Source=settings.mail_from,
@@ -167,22 +177,25 @@ def send_custom_email(to_email: str, subject: str, body_html: str):
 
 async def send_otp_email(dest_email: str, code: str, expires_at: datetime):
     subject = "Seu código de acesso"
-    html = render_email_template(
-        "email/otp_code.html",
-        {
-            "subject": subject,
-            "code": code,
-            "expires_at": expires_at.strftime("%d/%m/%Y %H:%M"),
-            "portal_url": settings.frontend_external_portal_url,
-        }
-    )
+    context = {
+        "subject": subject,
+        "code": code,
+        "expires_at": expires_at.strftime("%d/%m/%Y %H:%M"),
+        "portal_url": settings.frontend_external_portal_url,
+    }
+    html = render_email_template("email/otp_code.html", context)
+    # O código OTP nunca é persistido: o log guarda a mensagem com o código mascarado.
+    logged_html = render_email_template("email/otp_code.html", {**context, "code": "******"})
+    metadata = {"expires_at": expires_at}
     try:
         await send_email(subject, [dest_email], html)
         _log_email(email_type="otp", to_email=dest_email, subject=subject,
-                   body=html, share_id=None, user_id=None, status="sent")
+                   body=logged_html, share_id=None, user_id=None, status="sent",
+                   metadata=metadata)
     except Exception as exc:
         _log_email(email_type="otp", to_email=dest_email, subject=subject,
-                   body=html, share_id=None, user_id=None, status="failed", error_message=str(exc))
+                   body=logged_html, share_id=None, user_id=None, status="failed",
+                   error_message=str(exc), metadata=metadata)
         raise
 
 
@@ -201,13 +214,16 @@ async def send_share_approved_external_email(
             "portal_url": settings.frontend_external_portal_url,
         }
     )
+    metadata = {"files_approved": files_quantity, "expires_at": expires_at}
     try:
         await send_email(subject, [external_email], html)
         _log_email(email_type="file_share", to_email=external_email, subject=subject,
-                   body=html, share_id=share_id, user_id=None, status="sent")
+                   body=html, share_id=share_id, user_id=None, status="sent",
+                   metadata=metadata)
     except Exception as exc:
         _log_email(email_type="file_share", to_email=external_email, subject=subject,
-                   body=html, share_id=share_id, user_id=None, status="failed", error_message=str(exc))
+                   body=html, share_id=share_id, user_id=None, status="failed",
+                   error_message=str(exc), metadata=metadata)
         raise
 
 
@@ -226,13 +242,16 @@ async def send_share_approved_requester_email(
             "details_url": details_url,
         }
     )
+    metadata = {"external_email": external_email}
     try:
         await send_email(subject, [applicant_email], html)
         _log_email(email_type="approval_granted", to_email=applicant_email, subject=subject,
-                   body=html, share_id=share_id, user_id=requester_user_id, status="sent")
+                   body=html, share_id=share_id, user_id=requester_user_id, status="sent",
+                   metadata=metadata)
     except Exception as exc:
         _log_email(email_type="approval_granted", to_email=applicant_email, subject=subject,
-                   body=html, share_id=share_id, user_id=requester_user_id, status="failed", error_message=str(exc))
+                   body=html, share_id=share_id, user_id=requester_user_id, status="failed",
+                   error_message=str(exc), metadata=metadata)
         raise
 
 
@@ -264,13 +283,21 @@ async def send_supervisor_approval_request_email(
             "pending_url": pending_url,
         }
     )
+    metadata = {
+        "files_requested": files_count,
+        "expiration_hours": expiration_hours,
+        "requester_email": requester_email,
+        "recipient_email": recipient_email,
+    }
     try:
         await send_email(subject, [supervisor_email], html)
         _log_email(email_type="approval_request", to_email=supervisor_email, subject=subject,
-                   body=html, share_id=share_id, user_id=supervisor_user_id, status="sent")
+                   body=html, share_id=share_id, user_id=supervisor_user_id, status="sent",
+                   metadata=metadata)
     except Exception as exc:
         _log_email(email_type="approval_request", to_email=supervisor_email, subject=subject,
-                   body=html, share_id=share_id, user_id=supervisor_user_id, status="failed", error_message=str(exc))
+                   body=html, share_id=share_id, user_id=supervisor_user_id, status="failed",
+                   error_message=str(exc), metadata=metadata)
         raise
 
 
@@ -296,11 +323,14 @@ async def send_share_rejected_requester_email(
             "details_url": details_url,
         }
     )
+    metadata = {"rejection_reason": rejection_reason, "supervisor_name": supervisor_name}
     try:
         await send_email(subject, [requester_email], html)
         _log_email(email_type="approval_rejected", to_email=requester_email, subject=subject,
-                   body=html, share_id=share_id, user_id=requester_user_id, status="sent")
+                   body=html, share_id=share_id, user_id=requester_user_id, status="sent",
+                   metadata=metadata)
     except Exception as exc:
         _log_email(email_type="approval_rejected", to_email=requester_email, subject=subject,
-                   body=html, share_id=share_id, user_id=requester_user_id, status="failed", error_message=str(exc))
+                   body=html, share_id=share_id, user_id=requester_user_id, status="failed",
+                   error_message=str(exc), metadata=metadata)
         raise

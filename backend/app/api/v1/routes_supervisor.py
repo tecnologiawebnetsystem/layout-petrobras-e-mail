@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, BackgroundTasks
+﻿from fastapi import APIRouter, Depends, HTTPException, Query, Request, BackgroundTasks
 from fastapi.responses import StreamingResponse
 from sqlmodel import Session, select, func
 from pydantic import BaseModel
 from typing import Optional
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta
 import zipfile as _zipfile
 import re
 import unicodedata
@@ -218,7 +218,7 @@ async def approve_file(
         )
 
     # Atualiza status
-    now = datetime.now(UTC)
+    now = datetime.now()
     share.status = ShareStatus.ACTIVE
     share.approver_id = user.id
     share.approved_at = now
@@ -336,7 +336,7 @@ async def reject_file(
     # Atualiza status
     share.status = ShareStatus.REJECTED
     share.approver_id = user.id
-    share.rejected_at = datetime.now(UTC)
+    share.rejected_at = datetime.now()
     share.rejection_reason = payload.reason
 
     session.add(share)
@@ -451,7 +451,7 @@ def extend_expiration(
             status_code=400, detail="Extensao maxima e de 72 horas.")
 
     previous_expiration = share.expires_at
-    new_expiration = (share.expires_at or datetime.now(UTC)) + \
+    new_expiration = (share.expires_at or datetime.now()) + \
         timedelta(hours=payload.additional_hours)
 
     share.expires_at = new_expiration
@@ -572,11 +572,10 @@ async def approve_share_legacy(
         pass
     else:
         share.status = ShareStatus.ACTIVE
-        share.approved_at = datetime.now(UTC)
+        share.approved_at = datetime.now()
         share.approver_id = user.id
         if not share.expires_at:
-            share.expires_at = datetime.now(
-                UTC) + timedelta(hours=share.expiration_hours)
+            share.expires_at = datetime.now() + timedelta(hours=share.expiration_hours)
         session.add(share)
         session.commit()
         session.refresh(share)
@@ -1073,7 +1072,7 @@ async def remove_share_file(
     if remaining == 0:
         share.status = ShareStatus.REJECTED
         share.approver_id = user.id
-        share.rejected_at = datetime.now(UTC)
+        share.rejected_at = datetime.now()
         share.rejection_reason = "Todos os arquivos foram removidos pelo supervisor."
         session.add(share)
         session.commit()

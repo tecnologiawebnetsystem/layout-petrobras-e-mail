@@ -1,6 +1,6 @@
-# Serviço de Auth Local
+﻿# Serviço de Auth Local
 from app.utils.crypto import verify_password_with_salt
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta
 from sqlmodel import Session, select
 from app.models.user import User, TypeUser
 from app.models.credencial_local import CredentialLocal
@@ -54,13 +54,13 @@ def login(session: Session, email: str, password: str, max_attempts: int = 5, co
     if not cred:
         raise LocalAuthError("Credenciais não configuradas.")
     
-    if cred.blocked_until and cred.blocked_until.replace(tzinfo=UTC) > datetime.now(UTC):
+    if cred.blocked_until and cred.blocked_until > datetime.now():
         raise LocalAuthError(f"Acesso bloqueado até {cred.blocked_until.isoformat()}.")
     
     if not verify_password_with_salt(password, cred.salt, cred.password_hash):
         cred.failed_attempts += 1
         if cred.failed_attempts >= max_attempts:
-            cred.blocked_until = datetime.now(UTC) + timedelta(minutes=cooldown_minutes)
+            cred.blocked_until = datetime.now() + timedelta(minutes=cooldown_minutes)
         session.add(cred)
         session.commit()
         if cred.blocked_until:
@@ -71,7 +71,7 @@ def login(session: Session, email: str, password: str, max_attempts: int = 5, co
     # Sucesso: reset de tentativas
     cred.failed_attempts = 0
     cred.blocked_until = None
-    user.last_login = datetime.now(UTC)
+    user.last_login = datetime.now()
     session.add(cred)
     session.add(user)
     session.commit()

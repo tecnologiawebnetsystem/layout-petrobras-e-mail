@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, UTC
+import time
 import jwt
 from app.core.config import settings
 
@@ -8,8 +8,9 @@ ALGO = "HS256"
 def create_app_jwt(claims: dict, expires_minutes: int = 720) -> str:
     """Cria JWT com claims customizados."""
     payload = claims.copy()
-    payload["exp"] = datetime.now(UTC) + timedelta(minutes=expires_minutes)
-    payload["iat"] = datetime.now(UTC)
+    now = int(time.time())
+    payload["exp"] = now + expires_minutes * 60
+    payload["iat"] = now
     payload["iss"] = "secure-share"
     return jwt.encode(payload, settings.jwt_secret, algorithm=ALGO)
 
@@ -21,6 +22,17 @@ def decode_app_jwt(token: str) -> dict | None:
     except jwt.PyJWTError as e:
         print(f"[ERRO JWT]: {str(e)}")
         return None
+
+
+def get_session_validity(token: str) -> tuple[int, int] | None:
+    """Retorna (id do sujeito, segundos restantes) de um JWT interno valido; None se invalido."""
+    claims = decode_app_jwt(token)
+    if not claims or claims.get("iss") != "secure-share":
+        return None
+    subject_id = claims.get("user_id")
+    if not subject_id:
+        return None
+    return int(subject_id), max(0, int(claims.get("exp", 0) - time.time()))
 
 
 # Alias para compatibilidade com routes_auth.py
@@ -45,7 +57,7 @@ def create_session_jwt(
         else str(user_type)
     )
     if is_admin:
-        display_type = "admin"
+        display_type = "auditor"
 
     elif is_supervisor:
         display_type = "supervisor"

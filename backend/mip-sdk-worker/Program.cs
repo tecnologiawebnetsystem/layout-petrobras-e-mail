@@ -55,6 +55,8 @@ else
 {
     // Singleton: o MIP SDK mantém estado interno (engine/profile/token cache)
     // Recriar a cada request causaria overhead e possível corrupção de estado
+    builder.Services.AddSingleton<NetworkDiagnosticsService>();
+    builder.Services.AddHostedService<NetworkDiagnosticsHostedService>();
     builder.Services.AddSingleton<IMipSdkProvider, RealMipSdkProvider>();
 }
 

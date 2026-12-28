@@ -42,7 +42,7 @@ export type Module =
   | "supervisor"
   | "logs"
   | "auditoria"
-  | "admin"
+  | "monitor"
   | "download"
 
 // ─── Helpers puros (nao dependem de hook) ─────────────────────────────────────

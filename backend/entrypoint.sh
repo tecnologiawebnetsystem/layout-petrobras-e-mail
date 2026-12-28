@@ -24,8 +24,8 @@ if [ "${MIP_PROCESSING_ENABLED}" = "true" ]; then
         echo "[entrypoint] MIP SDK configurado. Base URL: ${MIP_SDK_BASE_URL}"
 fi
 
-echo "[entrypoint] Aplicando migrations do Alembic..."
-alembic upgrade heads
+# echo "[entrypoint] Aplicando migrations do Alembic..."
+# alembic upgrade heads
 
 # Seed de dados de desenvolvimento.
 # Ative apenas nos ambientes que precisam de dados iniciais:

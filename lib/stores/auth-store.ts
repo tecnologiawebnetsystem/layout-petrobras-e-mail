@@ -15,7 +15,7 @@ interface User {
   id: string;
   email: string;
   name: string;
-  userType: "internal" | "external" | "supervisor" | "admin";
+  userType: "internal" | "external" | "supervisor" | "auditor";
   isAdmin?: boolean;
   jobTitle?: string;
   department?: string;
@@ -24,14 +24,18 @@ interface User {
   employeeId?: string;
   photoUrl?: string;
   /**
+   * Indica se o usuario tem cargo com aprovacao automatica (calculado pelo backend).
+   */
+  autoApprove?: boolean;
+  /**
    * Lista de permissoes granulares retornadas pelo CAv4 (ex: "shares:approve", "file:upload").
    * Populada na autenticacao e usada para renderizacao condicional de telas, menus e acoes.
-   * Se contiver "*", o usuario tem acesso total (admin/auditor).
+   * Se contiver "*", o usuario tem acesso total.
    */
   permissions?: string[];
   /**
    * Modulos habilitados calculados pelo backend com base nas permissoes do usuario.
-   * Ex: ["upload", "compartilhamentos", "supervisor", "logs", "admin"]
+   * Ex: ["upload", "compartilhamentos", "supervisor", "logs", "monitor"]
    */
   allowedModules?: string[];
   manager?: {
@@ -45,17 +49,17 @@ interface User {
 
 /**
  * Mapeia o campo `role` do backend Python para `userType` do frontend.
- * O Python retorna: "internal", "external", "supervisor", "admin" (ou TypeUser enum).
+ * O Python retorna: "internal", "external", "supervisor", "auditor" (ou TypeUser enum).
+ * "admin" e aceito como nome legado do papel auditor.
  */
 function mapRoleToUserType(
   role: string,
   isAdmin?: boolean,
-): "internal" | "external" | "supervisor" | "admin" {
-  // Se e admin, sempre retorna admin
-  if (isAdmin === true) return "admin";
+): "internal" | "external" | "supervisor" | "auditor" {
+  if (isAdmin === true) return "auditor";
 
   const normalized = role?.toLowerCase().replace("typeuser.", "") || "external";
-  if (normalized.includes("admin")) return "admin";
+  if (normalized.includes("auditor") || normalized.includes("admin")) return "auditor";
   if (normalized.includes("supervisor")) return "supervisor";
   if (normalized.includes("internal") || normalized.includes("interno"))
     return "internal";
@@ -153,9 +157,6 @@ export const useAuthStore = create<AuthState>()(
         try {
           const data = await apiFetch<{
             valid: boolean;
-            user_id: number;
-            email: string;
-            role: string;
             expires_in: number;
           }>(sessionCheckEndpoint);
 
@@ -313,6 +314,15 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "petrobras-auth-storage",
+      // v1: userType "admin" renomeado para "auditor".
+      version: 1,
+      migrate: (persistedState, version) => {
+        const state = persistedState as Partial<AuthState>;
+        if (version < 1 && state?.user && (state.user.userType as string) === "admin") {
+          state.user = { ...state.user, userType: "auditor" };
+        }
+        return state as AuthState;
+      },
       partialize: (state) => ({
         user: state.user,
         accessToken: state.accessToken,

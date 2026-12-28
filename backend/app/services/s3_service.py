@@ -56,6 +56,8 @@ def get_s3_client() -> BaseClient:
         "s3",
         region_name=AWS_REGION,
         config=Config(signature_version="s3v4"),
+        # Proxy corporativo com CA propria: aponta para o bundle em CA_SSL_CERT_FILE.
+        verify=settings.ca_ssl_cert_file or None,
     )
  
  

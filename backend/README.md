@@ -1,13 +1,13 @@
-# SCAC — Solução de Compartilhamento Seguro de Arquivos Confidenciais · Backend
+# SCAC — Solução de Compartilhamento Seguro de Arquivos Corporativos · Backend
 
-> API RESTful desenvolvida com **FastAPI** para compartilhamento seguro de arquivos confidenciais da Petrobras com usuários externos.
+> API RESTful desenvolvida com **FastAPI** para compartilhamento seguro de arquivos Corporativos da Petrobras com usuários externos.
 > Usuários internos autenticam via **CAv4** (OIDC/PKCE), fazem upload de arquivos e criam compartilhamentos que passam por aprovação de supervisores antes de serem disponibilizados ao destinatário externo via autenticação OTP.
 
 ---
 
 ## Sobre o Projeto
 
-O **SCAC** (Solução de Compartilhamento de Arquivos Confidenciais) é o backend do sistema corporativo de transferência segura de arquivos da Petrobras. O sistema permite que colaboradores internos autenticados via **CAv4** (OIDC Authorization Code + PKCE) compartilhem arquivos com destinatários externos que recebem acesso via **OTP** (One-Time Password) por e-mail. Todo o fluxo é auditado e supervisionado.
+O **SCAC** (Solução de Compartilhamento de Arquivos Corporativos) é o backend do sistema corporativo de transferência segura de arquivos da Petrobras. O sistema permite que colaboradores internos autenticados via **CAv4** (OIDC Authorization Code + PKCE) compartilhem arquivos com destinatários externos que recebem acesso via **OTP** (One-Time Password) por e-mail. Todo o fluxo é auditado e supervisionado.
 
 ### Autenticação
 
@@ -30,35 +30,35 @@ O **SCAC** (Solução de Compartilhamento de Arquivos Confidenciais) é o backen
 | Tecnologia | Versão | Descrição |
 |------------|--------|-----------|
 | **Python** | 3.13 | Linguagem principal |
-| **FastAPI** | 0.120.1 | Framework web de alta performance |
-| **Uvicorn** | 0.38.0 | Servidor ASGI |
-| **Pydantic** | 2.12.5 | Validação de dados |
-| **SQLModel** | 0.0.27 | ORM — integração SQLAlchemy + Pydantic |
-| **Alembic** | 1.17.0 | Migrações de banco de dados |
+| **FastAPI** | 0.136.3 | Framework web de alta performance |
+| **Uvicorn** | 0.49.0 | Servidor ASGI |
+| **Pydantic** | 2.13.4 | Validação de dados |
+| **SQLModel** | 0.0.38 | ORM — integração SQLAlchemy + Pydantic |
+| **Alembic** | 1.18.4 | Migrações de banco de dados |
 
 ### Banco de Dados
 
 | Tecnologia | Versão | Descrição |
 |------------|--------|------------|
 | **PostgreSQL** | Aurora | Banco de dados principal (produção) |
-| **psycopg[binary]** | 3.2.12 | Driver PostgreSQL síncrono |
+| **psycopg[binary]** | 3.3.4 | Driver PostgreSQL síncrono |
 | **SQLite** | — | Banco local para desenvolvimento |
 
 ### Autenticação e Segurança
 
 | Tecnologia | Versão | Descrição |
 |------------|--------|------------|
-| **PyJWT** | 2.10.1 | Tokens JWT internos (HS256, issuer `secure-share`) + validação JWKS CAv4 (RS256) |
+| **PyJWT** | 2.13.0 | Tokens JWT internos (HS256, issuer `secure-share`) + validação JWKS CAv4 (RS256) |
 | **truststore** | — | Truststore do SO para TLS corporativo |
-| **bcrypt** | 4.0.1 | Hash de senhas para AUTH_MODE=local |
+| **bcrypt** | 5.0.0 | Hash de senhas para AUTH_MODE=local |
 | **cryptography** | 46.0.3 | Operações criptográficas |
 
 ### AWS / Infraestrutura
 
 | Tecnologia | Versão | Descrição |
 |------------|--------|-----------|
-| **boto3** | 1.40.60 | AWS SDK — S3, Secrets Manager |
-| **moto** | 5.1.5 | Mock AWS para testes |
+| **boto3** | 1.43.26 | AWS SDK — S3, Secrets Manager |
+| **moto** | 5.2.2 | Mock AWS para testes |
 
 ### E-mail
 
@@ -78,8 +78,8 @@ O **SCAC** (Solução de Compartilhamento de Arquivos Confidenciais) é o backen
 
 | Tecnologia | Versão | Descrição |
 |------------|--------|-----------|
-| **pytest** | 9.0.2 | Framework de testes |
-| **pytest-cov** | 6.1.0 | Cobertura de código |
+| **pytest** | 9.0.3 | Framework de testes |
+| **pytest-cov** | 7.1.0 | Cobertura de código |
 | **httpx** | 0.28.1 | Cliente HTTP nos testes |
 
 ---
@@ -278,12 +278,13 @@ AWS_S3_BUCKET=s3-a12022-dsv-...
 # AWS_SESSION_TOKEN=...
 
 # ─── MIP SDK ────────────────────────────────────────────
-MIP_PROCESSING_ENABLED=false        # true em produção com MIP SDK disponível
-MIP_FAIL_CLOSED=false
+MIP_PROCESSING_ENABLED=true         # desabilite apenas em ambientes sem o worker MIP
+MIP_FAIL_CLOSED=true                # bloqueia o upload quando o processamento MIP falha
 MIP_SDK_BASE_URL=http://localhost:5000
 MIP_SDK_API_TOKEN=seu-token
 MIP_SDK_VERIFY_TLS=false
 MIP_PROCESSING_TIMEOUT_SECONDS=120
+MIP_AIP_VIEWER_CLIENT_ID=seu-client-id-aip-viewer
 
 # ─── E-MAIL ─────────────────────────────────────────────
 EMAIL_PROVIDER=smtp_internal        # smtp_internal | ses | dev
@@ -297,7 +298,7 @@ FRONTEND_SHARE_DETAILS_URL=https://scac-dsv.petrobras.com.br/compartilhamentos/{
 FRONTEND_SUPERVISOR_URL=https://scac-dsv.petrobras.com.br/supervisor
 
 # ─── BRANDING ───────────────────────────────────────────
-APP_NAME=Solução de Compartilhamento de Arquivos Confidenciais - CSAC
+APP_NAME=Solução de Compartilhamento de Arquivos Corporativos - CSAC
 COMPANY_NAME=Petrobras
 SUPPORT_EMAIL=suporte@petrobras.com.br
 ```
@@ -331,12 +332,12 @@ Após iniciar a aplicação (**somente com `DEBUG=true`**), acesse:
 
 > Todos os prefixos abaixo são relativos a `/api/v1`.
 
-### Autenticação — Geral (`/api/v1/auth`)
+### Autenticação e refresh (`/api/v1/auth`)
 
 | Método | Endpoint | Descrição |
 |--------|----------|-----------|
-| POST | `/auth/login` | Login por email/senha (fluxo local) |
-| POST | `/auth/logout` | Logout (invalida sessão) |
+| POST | `/auth/login` | Login local compartilhado |
+| POST | `/auth/logout` | Logout compartilhado |
 | POST | `/auth/refresh` | Renova token JWT |
 
 ### Autenticação CAv4 — OIDC/PKCE (`/api/v1/auth/cav4`)
@@ -390,7 +391,6 @@ Após iniciar a aplicação (**somente com `DEBUG=true`**), acesse:
 | GET | `/shares/{shareId}` | — | Detalhes de um compartilhamento |
 | DELETE | `/shares/{shareId}` | — | Remove compartilhamento |
 | PATCH | `/shares/{shareId}/cancel` | JSON | Cancela compartilhamento |
-| POST | `/shares/{shareId}/resend` | JSON | Reenvia e-mail ao destinatário |
 | POST | `/shares/{shareId}/resend-notification` | JSON | Reenvia notificação ao supervisor |
 | GET | `/shares/{shareId}/email-logs` | — | Histórico de e-mails do compartilhamento |
 
@@ -410,11 +410,13 @@ Tela Web  POST /api/shares/create (Next.js BFF)
 |--------|----------|-----------|
 | GET | `/supervisor/pending` | Lista compartilhamentos pendentes |
 | GET | `/supervisor/shares` | Lista todos os shares dos supervisionados |
-| POST | `/supervisor/approve/{shareId}` | Aprova compartilhamento |
-| POST | `/supervisor/reject/{shareId}` | Rejeita compartilhamento |
-| PUT | `/supervisor/extend/{shareId}` | Estende prazo |
+| POST | `/supervisor/approve/{fileId}` | Aprova compartilhamento |
+| POST | `/supervisor/reject/{fileId}` | Rejeita compartilhamento |
+| PUT | `/supervisor/extend/{fileId}` | Estende prazo |
 | GET | `/supervisor/areas/{areaId}/report` | Relatório de uma área |
-| GET | `/supervisor/shares/{shareId}/download-zip` | ZIP de arquivos do share (PENDING) |
+| POST | `/supervisor/shares/{shareId}/approve` | Aprova share pela rota alternativa |
+| GET | `/supervisor/export/shares.csv` | Exporta shares dos supervisionados |
+| GET | `/supervisor/shares/{shareId}/download-zip` | ZIP de arquivos do share |
 | GET | `/supervisor/shares/{shareId}/email-logs` | Histórico de e-mails |
 | DELETE | `/supervisor/shares/{shareId}/files/{fileId}` | Remove arquivo de share pendente |
 | POST | `/supervisor/shares/{shareId}/resend-notification` | Reenvia notificação de aprovação |
@@ -462,10 +464,7 @@ Tela Web  POST /api/shares/create (Next.js BFF)
 
 | Método | Endpoint | Descrição |
 |--------|----------|-----------|
-| GET | `/audit/` | Lista logs de auditoria |
-| GET | `/audit/logs` | Lista logs (alias) |
-| POST | `/audit/logs` | Registra evento de auditoria |
-| GET | `/audit/metrics` | Métricas consolidadas |
+| GET | `/audit/logs` | Lista logs com filtros e paginação (tela `/logs`) |
 
 ### E-mails (`/api/v1/emails`)
 
@@ -475,7 +474,6 @@ Tela Web  POST /api/shares/create (Next.js BFF)
 | GET | `/emails/history` | Histórico de e-mails |
 | GET | `/emails/{messageId}/status` | Status de um e-mail |
 | POST | `/emails/log-external` | Registra e-mail externo |
-| POST | `/emails/otp` | Envia OTP por e-mail |
 
 ### Áreas (`/api/v1/areas`)
 
@@ -486,20 +484,39 @@ Tela Web  POST /api/shares/create (Next.js BFF)
 | GET | `/areas/{areaId}` | Detalhes de uma área |
 | POST | `/areas/{areaId}/close` | Fecha uma área |
 
-### Admin (`/api/v1/admin`)
+### Monitor (`/api/v1/monitor`)
+
+Consultas de auditoria e ações pontuais de manutenção (todas com `require_auditor`, permissão `audit:read`).
 
 | Método | Endpoint | Descrição |
 |--------|----------|-----------|
-| GET | `/admin/dashboard` | Métricas globais completas |
-| GET | `/admin/users` | Lista todos os usuários |
-| PATCH | `/admin/users/{userId}/admin` | Promover/rebaixar admin |
-| GET | `/admin/shares` | Lista todos os compartilhamentos |
-| GET | `/admin/logs` | Logs do sistema |
-| GET | `/admin/actions` | Ações administrativas registradas |
-| GET | `/admin/tracking/by-email` | Rastreamento por e-mail |
-| GET | `/admin/tracking/{userId}` | Rastreamento por ID |
-| GET | `/admin/mip-diagnostico` | Diagnóstico da integração MIP SDK |
-| POST | `/admin/run-cleanup` | Executa job de limpeza (expiração, desativação) |
+| GET | `/monitor/dashboard` | Métricas globais completas |
+| GET | `/monitor/users` | Lista todos os usuários |
+| GET | `/monitor/shares` | Lista todos os compartilhamentos |
+| GET | `/monitor/logs` | Logs do sistema |
+| GET | `/monitor/emails` | E-mails enviados e com falha (`email_log`) |
+| GET | `/monitor/emails/{id}` | Mensagem completa e resumo do compartilhamento |
+| GET | `/monitor/actions` | Ações registradas |
+| GET | `/monitor/tracking/by-email` | Rastreamento por e-mail |
+| GET | `/monitor/tracking/{userId}` | Rastreamento por ID |
+| GET | `/monitor/export/users.csv` | Exporta usuários |
+| GET | `/monitor/export/shares.csv` | Exporta compartilhamentos |
+| GET | `/monitor/export/logs.csv` | Exporta logs |
+| GET | `/monitor/export/emails.csv` | Exporta e-mails |
+| GET | `/monitor/mip-diagnostico` | Diagnóstico da integração MIP SDK |
+| POST | `/monitor/run-cleanup` | Executa job de limpeza (expiração, desativação) |
+| POST | `/monitor/cache/clear-oidc` | Limpa cache OIDC |
+
+Os filtros `start_date` e `end_date` da listagem e exportação de e-mails aceitam
+datas ISO 8601. A data final inclui o dia inteiro; datas inválidas retornam 422.
+
+### Autenticação MIP — `/api/v1/mip/auth`
+
+| Método | Endpoint | Descrição |
+|--------|----------|-----------|
+| POST | `/mip/auth/device-code` | Inicia Device Code Flow para obter tokens MIP do usuário autenticado |
+| GET | `/mip/auth/token/{sessionId}` | Consulta o estado da autenticação MIP |
+| DELETE | `/mip/auth/{sessionId}` | Cancela uma sessão MIP pendente |
 
 ---
 
@@ -539,8 +556,6 @@ A lista de cargos elegíveis é configurável via `AUTO_APPROVE_JOB_TITLES` no `
 | `audit` | Logs de auditoria de todas as ações |
 | `email_log` | Histórico de e-mails enviados |
 | `credential_local` | Senhas bcrypt (AUTH_MODE=local) |
-| `support_registration` | Registros criados pelo suporte |
-| `support_audit` | Auditoria de ações de suporte |
 
 ### Ciclo de Vida de um Share
 
@@ -593,9 +608,8 @@ curl http://localhost:8080/api/v1/users/me \
 
 | Problema | Causa Provável | Solução |
 |----------|----------------|---------|
-| Erro de conexão com banco | `DATABASE_URL` incorreto | Verificar .env e rodar `alembic upgrade heads` |
-| `ImportError` em `/support` | `core/security.py` está vazio | Ver [MELHORIAS_E_PERFIS.md](docs/MELHORIAS_E_PERFIS.md) item 1.3 |
-| Erro no Entra ID callback | Credenciais ou redirect_uri incorretos | Confirmar `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_REDIRECT_URI` |
+| Erro de conexão com banco | `DATABASE_URL` incorreto | Verificar `.env` e rodar `alembic upgrade heads` |
+| Erro no callback CAv4 | Credenciais ou redirect URI incorretos | Confirmar `CA_CLIENT_ID`, `CA_CLIENT_SECRET`, `OIDC_DISCOVERY_URL` e `CA_REDIRECT_URI` |
 | Upload S3 com erro | `STORAGE_PROVIDER=local` em dev | Definir `STORAGE_PROVIDER=local` para mock local |
 | OTP não chega por e-mail | `EMAIL_PROVIDER=dev` | Checar logs — em dev o e-mail é apenas logado, não enviado |
 
@@ -606,7 +620,7 @@ curl http://localhost:8080/api/v1/users/me \
 | Documento | Descrição |
 |-----------|-----------|
 | [docs/SISTEMA_ATUAL.md](docs/SISTEMA_ATUAL.md) | Mapa completo do sistema — pastas, endpoints, modelos, serviços |
-| [docs/MELHORIAS_E_PERFIS.md](docs/MELHORIAS_E_PERFIS.md) | Diagnósticos, melhorias e proposta de perfis de acesso com Entra ID |
+| `.github/instructions/todolist.md` | Histórico de tarefas técnicas e validações do workspace |
 | [docs/openapi.yaml](docs/openapi.yaml) | Especificação OpenAPI |
 
 ---

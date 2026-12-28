@@ -21,8 +21,7 @@ from __future__ import annotations
 
 import threading
 import uuid
-from datetime import datetime, timedelta, UTC
-
+from datetime import datetime, timedelta
 import msal
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlmodel import Session
@@ -71,7 +70,7 @@ def _build_msal_app(tenant_id: str) -> msal.PublicClientApplication:
 
 def _cleanup_expired() -> None:
     """Remove sessoes expiradas. Chamado antes de operacoes de leitura/escrita."""
-    now = datetime.now(UTC)
+    now = datetime.now()
     with _sessions_lock:
         expired = [
             sid for sid, s in _sessions.items()
@@ -171,7 +170,7 @@ def start_device_code(
     session_id = str(uuid.uuid4())
     with _sessions_lock:
         _sessions[session_id] = {
-            "created_at":   datetime.now(UTC),
+            "created_at":   datetime.now(),
             "status":       "pending",   # pending | ready | error
             "app":          app,
             "flow":         flow,

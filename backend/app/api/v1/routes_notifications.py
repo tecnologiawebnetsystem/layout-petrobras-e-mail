@@ -1,7 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+﻿from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlmodel import Session, select, func
-from datetime import datetime, UTC
-
 from app.db.session import get_session
 from app.models.notification import Notification, NotificationType, NotificationPriority
 from app.models.user import User

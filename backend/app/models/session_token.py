@@ -1,9 +1,9 @@
-"""
+﻿"""
 Modelo para tokens de sessao persistidos (refresh e reset).
 Substitui o armazenamento em memoria (_refresh_tokens / _reset_tokens).
 """
 from sqlmodel import SQLModel, Field
-from datetime import datetime, UTC
+from datetime import datetime
 from typing import Optional
 from enum import Enum
 
@@ -21,7 +21,7 @@ class SessionToken(SQLModel, table=True):
     token_hash: str = Field(index=True)
     token_type: TokenType = Field(index=True)
     expires_at: datetime
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = Field(default_factory=lambda: datetime.now())
     used: bool = Field(default=False)
     revoked: bool = Field(default=False)
     ip_address: Optional[str] = Field(default=None, max_length=45)

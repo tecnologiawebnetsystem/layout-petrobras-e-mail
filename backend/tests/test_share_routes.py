@@ -1,4 +1,4 @@
-"""
+﻿"""
 Testes de rotas de shares — criação, listagem e cancelamento.
 Usa TestClient + dependency_overrides para simular autenticação interna.
 
@@ -8,8 +8,7 @@ Execução:
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
-
+from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
@@ -140,7 +139,7 @@ class TestCancelShare:
             area_id=area.id,
             external_email="cancelar@example.com",
             created_by_id=usuario_interno.id,
-            expires_at=datetime.now(UTC) + timedelta(hours=24),
+            expires_at=datetime.now() + timedelta(hours=24),
             status=ShareStatus.PENDING,
             consumption_policy=TokenConsumption.AFTER_ALL,
         )
