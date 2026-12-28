@@ -397,13 +397,6 @@ export default function UploadPage() {
 
           <div className="bg-card/50 backdrop-blur-sm rounded-2xl shadow-xl border p-10 space-y-8 relative overflow-hidden mt-8">
             <form onSubmit={handleSubmit} className="space-y-7">
-              <ApproverInfoCard autoApprove={user?.autoApprove} manager={user?.manager} />
-
-              <RecipientField
-                value={recipient}
-                onChange={setRecipient}
-                disabled={isLoading || showSuccess}
-              />
               <div className="space-y-3">
                 <Label className="text-base font-medium">Anexar Arquivos</Label>
                 <DragDropZone
@@ -433,6 +426,13 @@ export default function UploadPage() {
                   disabled={isLoading || showSuccess}
                 />
               </div>
+              <ApproverInfoCard autoApprove={user?.autoApprove} manager={user?.manager} />
+
+              <RecipientField
+                value={recipient}
+                onChange={setRecipient}
+                disabled={isLoading || showSuccess}
+              />
               <div className="flex flex-col gap-3 pt-6">
                 {isLoading && (
                   <div className="space-y-1">
