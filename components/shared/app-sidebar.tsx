@@ -111,7 +111,7 @@ export function AppSidebar() {
               <p className="truncate text-sm font-bold leading-tight text-[var(--petrobras-green)]">
                 Compartilhamento
               </p>
-              <p className="truncate text-[10px] font-semibold uppercase leading-tight tracking-wider text-[var(--petrobras-blue)] dark:text-[var(--petrobras-blue-light)]">
+              <p className="truncate text-[10px] font-semibold uppercase leading-tight tracking-wider text-[var(--petrobras-green)] dark:text-[var(--petrobras-green-light)]">
                 Seguro de Arquivos
               </p>
             </div>
