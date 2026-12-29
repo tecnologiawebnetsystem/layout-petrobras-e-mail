@@ -22,11 +22,17 @@ jest.mock("@/lib/stores/auth-store", () => ({
   },
 }))
 
+jest.mock("@/lib/env", () => ({
+  getClientEnv: jest.fn(() => "dev"),
+}))
+
 import { apiFetch, ApiRequestError } from "./api-fetch"
 import { useAuthStore } from "@/lib/stores/auth-store"
+import { getClientEnv } from "@/lib/env"
 
 const mockFetch = fetch as jest.Mock
 const mockGetState = useAuthStore.getState as jest.Mock
+const mockGetClientEnv = getClientEnv as jest.Mock
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function makeStoreState(overrides = {}) {
@@ -60,6 +66,7 @@ function makeErrorResponse(body: unknown, status: number) {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockGetClientEnv.mockReturnValue("dev")
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -185,6 +192,75 @@ describe("apiFetch — interceptor 401 + refresh", () => {
     )
     expect(result.id).toBe(1)
     expect(storeState.setTokens).toHaveBeenCalledWith("new-access", "new-refresh")
+  })
+
+  it("deve renovar a sessão pelo endpoint CAv4 usando o header correto", async () => {
+    const storeState = makeStoreState()
+    mockGetState.mockReturnValue(storeState)
+    mockGetClientEnv.mockReturnValue("cav4")
+    mockFetch
+      .mockResolvedValueOnce(makeErrorResponse({ detail: "Token expirado" }, 401))
+      .mockResolvedValueOnce(
+        makeOkResponse({
+          access_token: "new-cav4-access",
+          refresh_token: "new-cav4-refresh",
+        }),
+      )
+      .mockResolvedValueOnce(makeOkResponse({ ok: true }))
+
+    await apiFetch("/monitor/dashboard")
+
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      2,
+      "/api/auth/cav4/refresh",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "X-Refresh-Token": "valid-refresh-token" },
+      }),
+    )
+    expect(storeState.setTokens).toHaveBeenCalledWith(
+      "new-cav4-access",
+      "new-cav4-refresh",
+    )
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      3,
+      "/api/monitor/dashboard",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer new-cav4-access",
+        }),
+      }),
+    )
+  })
+
+  it("deve compartilhar uma renovação entre requisições 401 simultâneas", async () => {
+    const storeState = makeStoreState()
+    mockGetState.mockReturnValue(storeState)
+    mockGetClientEnv.mockReturnValue("cav4")
+    let dashboardRequests = 0
+    let refreshRequests = 0
+    mockFetch.mockImplementation(async (requestUrl: string) => {
+      if (requestUrl === "/api/auth/cav4/refresh") {
+        refreshRequests += 1
+        return makeOkResponse({
+          access_token: "new-cav4-access",
+          refresh_token: "new-cav4-refresh",
+        })
+      }
+
+      dashboardRequests += 1
+      return dashboardRequests <= 2
+        ? makeErrorResponse({ detail: "Token expirado" }, 401)
+        : makeOkResponse({ ok: true })
+    })
+
+    await Promise.all([
+      apiFetch("/monitor/dashboard"),
+      apiFetch("/monitor/dashboard"),
+    ])
+
+    expect(refreshRequests).toBe(1)
+    expect(dashboardRequests).toBe(4)
   })
 
   it("deve chamar clearAuth se o refresh retornar erro", async () => {
