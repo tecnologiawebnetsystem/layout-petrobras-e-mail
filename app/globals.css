@@ -23,14 +23,6 @@
   --monitor-row-alt: rgba(0, 63, 127, 0.035);
   --monitor-row-hover: rgba(0, 85, 170, 0.08);
 
-  /* Item ativo do menu lateral: fundo tingido e texto na cor do perfil */
-  --sidebar-active-bg-green: rgba(0, 168, 89, 0.12);
-  --sidebar-active-fg-green: #006636;
-  --sidebar-active-bg-slate: rgba(47, 79, 79, 0.12);
-  --sidebar-active-fg-slate: #1e3535;
-  --sidebar-active-bg-blue: rgba(0, 63, 127, 0.1);
-  --sidebar-active-fg-blue: #003f7f;
-
   /* Altura do cabeçalho fixo de largura total: faixa tricolor (0.375rem) + barra (4rem) */
   --app-header-height: 4.375rem;
 
@@ -96,12 +88,6 @@
   /* Cores institucionais clareadas para manter contraste sobre fundos escuros */
   --petrobras-green-light: #45d98c;
   --petrobras-blue-light: #6ea8e0;
-  --sidebar-active-bg-green: rgba(0, 168, 89, 0.22);
-  --sidebar-active-fg-green: #6fe0a6;
-  --sidebar-active-bg-slate: rgba(143, 184, 184, 0.18);
-  --sidebar-active-fg-slate: #b7d3d3;
-  --sidebar-active-bg-blue: rgba(0, 85, 170, 0.26);
-  --sidebar-active-fg-blue: #8ab9ea;
 
   /* Realces do Monitor no tema escuro */
   --monitor-accent: #8ab9ea;

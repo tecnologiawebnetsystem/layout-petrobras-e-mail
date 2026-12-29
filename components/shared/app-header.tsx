@@ -199,7 +199,44 @@ export function AppHeader({ subtitle }: AppHeaderProps) {
                   </div>
                 )}
 
-                <div className="h-px bg-border mx-3 my-0.5" />
+                {navItems.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator className="mx-3 my-1" />
+                    <DropdownMenuLabel className="px-4 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                      Navegação
+                    </DropdownMenuLabel>
+                    {navItems.map((item) => {
+                      const Icon = item.icon
+                      const isActive =
+                        pathname === item.route || pathname.startsWith(`${item.route}/`)
+
+                      return (
+                        <DropdownMenuItem
+                          key={item.route}
+                          onSelect={() => handleNavigate(item.route)}
+                          aria-current={isActive ? "page" : undefined}
+                          className={cn(
+                            "mx-1 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm",
+                            theme.hoverClass,
+                            isActive ? theme.activeClass : "text-foreground",
+                          )}
+                          style={isActive ? theme.activeStyle : undefined}
+                        >
+                          <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                          <span>{item.label}</span>
+                          {isActive && (
+                            <span
+                              aria-hidden="true"
+                              className="ml-auto h-2 w-2 rounded-full"
+                              style={theme.dotStyle}
+                            />
+                          )}
+                        </DropdownMenuItem>
+                      )
+                    })}
+                    <DropdownMenuSeparator className="mx-3 my-1" />
+                  </>
+                )}
 
                 {/* Botão de sair */}
                 <div className="py-1.5 px-1">
