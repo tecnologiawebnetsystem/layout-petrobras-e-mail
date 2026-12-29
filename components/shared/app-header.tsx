@@ -7,9 +7,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
-  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useAuthStore } from "@/lib/stores/auth-store"
@@ -19,6 +17,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { useState } from "react"
 import { getNavItems } from "@/lib/auth/nav-items"
+import { SenderSideNavigation } from "@/components/upload/sender-side-navigation"
 import { cn } from "@/lib/utils"
 
 // ─── Tema por perfil ──────────────────────────────────────────────────────────
@@ -140,7 +139,8 @@ export function AppHeader({ subtitle }: AppHeaderProps) {
   }
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 shadow-sm">
+    <>
+      <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 shadow-sm">
       <div className="container flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-shrink-0">
           <PetrobrasLogo size="sm" showText={false} />
@@ -259,37 +259,6 @@ export function AppHeader({ subtitle }: AppHeaderProps) {
                         )}
                       </div>
                     </div>
-                  </div>
-                )}
-
-                {/* Itens de navegação */}
-                {navItems.length > 0 && (
-                  <div className="py-1.5 px-1">
-                    <p className="px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
-                      Navegação
-                    </p>
-                    {navItems.map((item) => {
-                      const Icon = item.icon
-                      const isActive = pathname === item.route
-                      return (
-                        <DropdownMenuItem
-                          key={item.route}
-                          onClick={() => handleNavigate(item.route)}
-                          className={cn(
-                            "flex items-center gap-2.5 cursor-pointer min-h-[40px] rounded-lg mx-1 px-3",
-                            theme.hoverClass,
-                            isActive ? theme.activeClass : "text-foreground",
-                          )}
-                          style={isActive ? theme.activeStyle : undefined}
-                        >
-                          <Icon className="h-4 w-4 flex-shrink-0" />
-                          <span className="text-sm">{item.label}</span>
-                          {isActive && (
-                            <span className="ml-auto h-2 w-2 rounded-full" style={theme.dotStyle} />
-                          )}
-                        </DropdownMenuItem>
-                      )
-                    })}
                   </div>
                 )}
 
@@ -419,5 +388,7 @@ export function AppHeader({ subtitle }: AppHeaderProps) {
         </TooltipProvider>
       </div>
     </header>
+    <SenderSideNavigation />
+    </>
   )
 }

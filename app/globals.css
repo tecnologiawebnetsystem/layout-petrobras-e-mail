@@ -171,6 +171,17 @@
   }
 }
 
+@media (min-width: 768px) {
+  .app-sidebar ~ main,
+  .app-sidebar ~ .container {
+    box-sizing: border-box;
+    width: calc(100% - 16rem);
+    max-width: calc(100% - 16rem);
+    margin-left: 16rem;
+    margin-right: 0;
+  }
+}
+
 @layer utilities {
   @keyframes confetti-explosion {
     0% {

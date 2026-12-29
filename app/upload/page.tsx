@@ -23,7 +23,6 @@ import { ApproverInfoCard } from "@/components/sender/approver-info-card";
 import { RecipientField } from "@/components/upload/recipient-field";
 import { ExpirationSelect } from "@/components/upload/expiration-select";
 import { MipAuthModal } from "@/components/upload/mip-auth-modal";
-import { SenderSideNavigation } from "@/components/upload/sender-side-navigation";
 
 // Tipo compartilhado para o resultado do XHR de upload
 type XhrUploadResult = {
@@ -378,9 +377,7 @@ export default function UploadPage() {
       <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
         <AppHeader subtitle="Solução de Compartilhamento de Arquivos Corporativos" />
 
-        <main className="container mx-auto grid max-w-7xl gap-6 px-4 py-6 pb-20 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-          <SenderSideNavigation />
-
+        <main className="container mx-auto max-w-7xl px-4 py-6 pb-20">
           <div className="min-w-0">
             <BreadcrumbNav
               items={[{ label: "Upload de Arquivos" }]}

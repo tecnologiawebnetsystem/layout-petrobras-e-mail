@@ -12,29 +12,34 @@ export function SenderSideNavigation() {
   const navItems = getNavItems(user);
 
   return (
-    <aside className="h-fit rounded-xl border bg-card p-3 shadow-sm lg:sticky lg:top-6">
-      <nav aria-label="Navegação principal">
+    <aside className="app-sidebar fixed inset-y-16 left-0 z-40 hidden w-64 flex-col border-r bg-card shadow-sm md:flex">
+      <div className="flex min-h-28 flex-col items-center justify-center border-b border-t-4 border-t-primary px-4 text-center">
+        <span className="text-lg font-bold leading-tight text-primary">Compartilhamento</span>
+        <span className="text-xs font-semibold tracking-wide text-primary">SEGURO DE ARQUIVOS</span>
+      </div>
+      <nav aria-label="Navegação principal" className="p-4">
         <p className="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Navegação
+          Menu
         </p>
-        <ul className="flex gap-2 overflow-x-auto lg:flex-col">
+        <ul className="flex flex-col gap-2">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.route;
 
             return (
-              <li key={item.route} className="shrink-0 lg:w-full">
+              <li key={item.route} className="w-full">
                 <Link
                   href={item.route}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors",
+                    "relative flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors",
                     "hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    isActive
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground",
+                    isActive ? "bg-secondary/10 text-secondary" : "text-muted-foreground",
                   )}
                 >
+                  {isActive && (
+                    <span aria-hidden="true" className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-accent" />
+                  )}
                   <Icon aria-hidden="true" className="size-5 shrink-0" />
                   <span className="whitespace-nowrap">{item.label}</span>
                 </Link>
