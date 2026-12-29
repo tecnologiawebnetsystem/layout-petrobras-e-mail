@@ -110,7 +110,7 @@ function SupervisorPage() {
               className="gap-2 text-base data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               <ClipboardCheck className="h-5 w-5" />
-              Aprovacoes
+              Aprovações
               {pendingCount > 0 && <Badge className="ml-1 bg-amber-500 text-white text-xs px-2">{pendingCount}</Badge>}
             </TabsTrigger>
           </TabsList>
