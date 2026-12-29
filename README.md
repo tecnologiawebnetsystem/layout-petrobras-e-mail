@@ -184,9 +184,8 @@ csa-frontend/
 │   ├── notifications/          # NotificationBell, NotificationList
 │   ├── search/                 # SearchBar global
 │   ├── settings/               # SettingsForm
-│   └── shared/                 # Header, Sidebar, Breadcrumb
+│   └── shared/                 # Header e Breadcrumb
 ├── hooks/
-│   ├── use-mobile.ts
 │   └── use-toast.ts
 ├── lib/
 │   ├── env.ts                  # getClientEnv() — window.__ENV__ / process.env
