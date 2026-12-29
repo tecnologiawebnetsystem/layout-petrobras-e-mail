@@ -2,7 +2,7 @@ import type React from "react"
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
 import { ThemeProvider } from "@/components/theme-provider"
-import { AppChrome } from "@/components/shared/app-chrome"
+import { AppShell } from "@/components/shared/app-shell"
 import { ExpirationMonitor } from "@/components/shared/expiration-monitor"
 import { GlobalAlertProvider } from "@/components/shared/global-alert-provider"
 import "./globals.css"
@@ -152,7 +152,7 @@ export default function RootLayout({
       <body className={`${inter.className} font-sans antialiased`}>
        
           <ThemeProvider>
-            <AppChrome>{children}</AppChrome>
+            <AppShell>{children}</AppShell>
             <ExpirationMonitor />
             <GlobalAlertProvider />
           </ThemeProvider>
