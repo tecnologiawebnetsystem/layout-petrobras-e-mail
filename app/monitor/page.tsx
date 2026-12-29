@@ -759,7 +759,7 @@ function MonitorContent() {
                 </div>
 
                 {/* Files & Audit Metrics */}
-                <div className="metrics-grid grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <div className="metrics-grid grid gap-4 md:grid-cols-2 lg:grid-cols-6">
                   <Card>
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
