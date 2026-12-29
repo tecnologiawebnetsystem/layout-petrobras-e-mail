@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { AppHeader } from "@/components/shared/app-header";
 import { Button } from "@/components/ui/button";
@@ -12,7 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Activity, ArrowLeft, RefreshCcw } from "lucide-react";
+import { Activity, RefreshCcw } from "lucide-react";
 import { BreadcrumbNav } from "@/components/shared/breadcrumb-nav";
 import { ScrollToTop } from "@/components/shared/scroll-to-top";
 import { FullPageLoader } from "@/components/ui/full-page-loader";
@@ -29,7 +28,6 @@ import type {
 import { ProtectedRoute } from "@/components/auth/protected-route";
 
 function LogsPage() {
-  const router = useRouter();
   const { accessToken } = useAuthStore();
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -155,7 +153,7 @@ function LogsPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
-      <AppHeader />
+      <AppHeader subtitle="Solução de Compartilhamento de Arquivos Corporativos" />
       <ScrollToTop />
 
       <main className="container mx-auto px-4 py-6 max-w-7xl">
@@ -182,14 +180,6 @@ function LogsPage() {
                   className={`h-4 w-4 ${isLoadingLogs ? "animate-spin" : ""}`}
                 />
                 Atualizar
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => router.push("/supervisor")}
-                className="gap-2"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Voltar ao Painel
               </Button>
             </>
           }
