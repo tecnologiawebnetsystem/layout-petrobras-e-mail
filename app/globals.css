@@ -14,6 +14,15 @@
   --petrobras-blue: #003f7f;
   --petrobras-blue-light: #0055aa;
 
+  /* Superfícies e realces das telas de dados do Monitor (perfil azul Petrobras) */
+  --monitor-accent: #0055aa;
+  --monitor-accent-strong: #003f7f;
+  --monitor-surface: rgba(0, 63, 127, 0.06);
+  --monitor-surface-strong: rgba(0, 63, 127, 0.14);
+  --monitor-head-border: rgba(0, 63, 127, 0.28);
+  --monitor-row-alt: rgba(0, 63, 127, 0.035);
+  --monitor-row-hover: rgba(0, 85, 170, 0.08);
+
   /* Item ativo do menu lateral: fundo tingido e texto na cor do perfil */
   --sidebar-active-bg-green: rgba(0, 168, 89, 0.12);
   --sidebar-active-fg-green: #006636;
@@ -94,6 +103,15 @@
   --sidebar-active-bg-blue: rgba(0, 85, 170, 0.26);
   --sidebar-active-fg-blue: #8ab9ea;
 
+  /* Realces do Monitor no tema escuro */
+  --monitor-accent: #8ab9ea;
+  --monitor-accent-strong: #6ea8e0;
+  --monitor-surface: rgba(0, 85, 170, 0.3);
+  --monitor-surface-strong: rgba(0, 85, 170, 0.45);
+  --monitor-head-border: rgba(110, 168, 224, 0.4);
+  --monitor-row-alt: rgba(110, 168, 224, 0.05);
+  --monitor-row-hover: rgba(110, 168, 224, 0.1);
+
   /* Adicionando variáveis de gráficos para tema escuro */
   --chart-1: #00a859;
   --chart-2: #0055aa;
@@ -141,6 +159,10 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-monitor-accent: var(--monitor-accent);
+  --color-monitor-accent-strong: var(--monitor-accent-strong);
+  --color-monitor-surface: var(--monitor-surface);
+  --color-monitor-border: var(--monitor-head-border);
 }
 
 @layer base {
@@ -492,4 +514,62 @@
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.5),
     0 16px 30px -12px rgba(0, 168, 89, 0.6);
+}
+
+/* Listagens do Monitor (Usuários, Compartilhamentos, Logs, E-mails e Rastreamento).
+   Regras fora de @layer para prevalecerem sobre o padding/tipografia padrão de Table e Input. */
+.monitor-table thead tr {
+  background: linear-gradient(
+    90deg,
+    var(--monitor-surface-strong) 0%,
+    var(--monitor-surface) 55%,
+    transparent 100%
+  );
+  border-bottom: 2px solid var(--monitor-head-border);
+}
+
+.monitor-table thead th {
+  height: 2.75rem;
+  padding: 0.75rem 1rem;
+  color: var(--monitor-accent-strong);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.monitor-table tbody tr {
+  border-bottom-color: color-mix(in srgb, var(--border) 75%, transparent);
+  transition: background-color 150ms ease;
+}
+
+.monitor-table tbody tr:nth-child(even) {
+  background: var(--monitor-row-alt);
+}
+
+.monitor-table tbody tr:hover {
+  background: var(--monitor-row-hover);
+}
+
+.monitor-table tbody td {
+  padding: 0.875rem 1rem;
+}
+
+/* Controles da barra de filtros com altura e tipografia uniformes */
+.monitor-filters [data-slot="input"],
+.monitor-filters [data-slot="select-trigger"],
+.monitor-filters [data-slot="button"] {
+  height: 2.75rem;
+  font-size: 0.875rem;
+}
+
+.monitor-search [data-slot="input"] {
+  padding-left: 2.5rem;
+  padding-right: 2.5rem;
+}
+
+/* Abas do Monitor: o TabsList padrão é fixo em h-9 e não acomoda os rótulos com ícone */
+.monitor-tabs {
+  height: auto;
 }

@@ -8,12 +8,22 @@ import { AppHeader } from "@/components/shared/app-header";
 import { BreadcrumbNav } from "@/components/shared/breadcrumb-nav";
 import { ScrollToTop } from "@/components/shared/scroll-to-top";
 import { ProtectedRoute } from "@/components/auth/protected-route";
-import { DraggableScroll } from "@/components/ui/draggable-scroll";
 import { PageHeader } from "@/components/shared/page-header"
 import { StatCard } from "@/components/shared/stat-card"
 import { ExportCsvDialog } from "@/components/shared/export-csv-dialog"
 import { EmailDetailDialog } from "@/components/monitor/email-detail-dialog"
 import { ForceLookupCard } from "@/components/monitor/force-lookup-card"
+import {
+  MonitorFilterField,
+  MonitorFilterPanel,
+  MonitorSearchField,
+} from "@/components/monitor/monitor-filters"
+import {
+  MonitorPagination,
+  MonitorTable,
+  MonitorTableCard,
+  MonitorTableState,
+} from "@/components/monitor/monitor-table"
 import {
   Card,
   CardContent,
@@ -22,7 +32,6 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -46,13 +55,12 @@ import {
 import {
   Search,
   Users,
+  Share2,
   FileText,
   Activity,
   HardDrive,
   Mail,
   Shield,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   RefreshCw,
   BarChart3,
@@ -62,7 +70,6 @@ import {
   AlertTriangle,
   User,
   Download,
-  X,
 } from "lucide-react";
 
 // Tipos
@@ -575,12 +582,31 @@ function MonitorContent() {
   const getEmailTypeLabel = (type: string) =>
     EMAIL_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type;
 
-  const hasActiveLogFilters =
-    logsSearch !== "" ||
-    logsActionFilter !== "all" ||
-    logsUserFilter !== "all" ||
-    logsStartDate !== "" ||
-    logsEndDate !== "";
+  const activeUserFilterCount =
+    Number(usersSearch !== "") + Number(usersTypeFilter !== "all");
+
+  const resetUserFilters = () => {
+    setUsersSearch("");
+    setUsersTypeFilter("all");
+    setUsersPage(1);
+  };
+
+  const activeShareFilterCount =
+    Number(sharesSearch !== "") + Number(sharesStatusFilter !== "all");
+
+  const resetShareFilters = () => {
+    setSharesSearch("");
+    setSharesStatusFilter("all");
+    setSharesPage(1);
+  };
+
+  const activeLogFilterCount = [
+    logsSearch !== "",
+    logsActionFilter !== "all",
+    logsUserFilter !== "all",
+    logsStartDate !== "",
+    logsEndDate !== "",
+  ].filter(Boolean).length;
 
   const logDateRangeInvalid =
     logsStartDate !== "" && logsEndDate !== "" && logsStartDate > logsEndDate;
@@ -592,6 +618,18 @@ function MonitorContent() {
     setLogsStartDate("");
     setLogsEndDate("");
     setLogsPage(1);
+  };
+
+  const activeEmailFilterCount =
+    Number(emailsSearch !== "") +
+    Number(emailsStatusFilter !== "all") +
+    Number(emailsTypeFilter !== "all");
+
+  const resetEmailFilters = () => {
+    setEmailsSearch("");
+    setEmailsStatusFilter("all");
+    setEmailsTypeFilter("all");
+    setEmailsPage(1);
   };
 
   if (pageLoading) {
@@ -620,28 +658,46 @@ function MonitorContent() {
           onValueChange={setActiveTab}
           className="space-y-6"
         >
-          <TabsList className="grid w-full grid-cols-6">
-            <TabsTrigger value="dashboard" className="flex items-center gap-2">
+          <TabsList className="monitor-tabs grid w-full grid-cols-2 gap-1 rounded-xl bg-muted p-1.5 sm:grid-cols-3 lg:grid-cols-6">
+            <TabsTrigger
+              value="dashboard"
+              className="min-h-10 gap-2 px-3 data-[state=active]:text-monitor-accent-strong"
+            >
               <BarChart3 className="h-4 w-4" />
               Dashboard
             </TabsTrigger>
-            <TabsTrigger value="users" className="flex items-center gap-2">
+            <TabsTrigger
+              value="users"
+              className="min-h-10 gap-2 px-3 data-[state=active]:text-monitor-accent-strong"
+            >
               <Users className="h-4 w-4" />
               Usuários
             </TabsTrigger>
-            <TabsTrigger value="shares" className="flex items-center gap-2">
+            <TabsTrigger
+              value="shares"
+              className="min-h-10 gap-2 px-3 data-[state=active]:text-monitor-accent-strong"
+            >
               <FileText className="h-4 w-4" />
               Compartilhamentos
             </TabsTrigger>
-            <TabsTrigger value="logs" className="flex items-center gap-2">
+            <TabsTrigger
+              value="logs"
+              className="min-h-10 gap-2 px-3 data-[state=active]:text-monitor-accent-strong"
+            >
               <Activity className="h-4 w-4" />
               Logs
             </TabsTrigger>
-            <TabsTrigger value="emails" className="flex items-center gap-2">
+            <TabsTrigger
+              value="emails"
+              className="min-h-10 gap-2 px-3 data-[state=active]:text-monitor-accent-strong"
+            >
               <Mail className="h-4 w-4" />
               E-mails
             </TabsTrigger>
-            <TabsTrigger value="tracking" className="flex items-center gap-2">
+            <TabsTrigger
+              value="tracking"
+              className="min-h-10 gap-2 px-3 data-[state=active]:text-monitor-accent-strong"
+            >
               <Eye className="h-4 w-4" />
               Rastreamento
             </TabsTrigger>
@@ -852,463 +908,416 @@ function MonitorContent() {
           {/* Users Tab */}
           <TabsContent value="users" className="space-y-4">
             <ForceLookupCard />
-            <div className="flex flex-col sm:flex-row gap-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar por nome ou email..."
-                  value={usersSearch}
-                  onChange={(e) => {
-                    setUsersSearch(e.target.value);
-                    setUsersPage(1);
+
+            <MonitorFilterPanel
+              activeCount={activeUserFilterCount}
+              onReset={resetUserFilters}
+              actions={
+                <ExportCsvDialog
+                  endpoint="/monitor/export/users"
+                  filenamePrefix="usuarios"
+                  title="Exportar usuários em Relatórios"
+                  columns={USERS_EXPORT_COLUMNS}
+                  initialFilters={{
+                    search: usersSearch,
+                    user_type: usersTypeFilter,
                   }}
-                  className="pl-10"
+                  filters={[
+                    {
+                      type: "text",
+                      key: "search",
+                      label: "Busca (nome/email)",
+                      placeholder: "Filtrar...",
+                    },
+                    {
+                      type: "select",
+                      key: "user_type",
+                      label: "Tipo",
+                      options: [
+                        { value: "all", label: "Todos" },
+                        { value: "internal", label: "Internos" },
+                        { value: "external", label: "Externos" },
+                      ],
+                    },
+                    {
+                      type: "select",
+                      key: "status",
+                      label: "Situação",
+                      options: [
+                        { value: "all", label: "Todas" },
+                        { value: "true", label: "Ativos" },
+                        { value: "false", label: "Inativos" },
+                      ],
+                    },
+                  ]}
                 />
-              </div>
-              <Select
-                value={usersTypeFilter}
-                onValueChange={(v) => {
-                  setUsersTypeFilter(v);
+              }
+            >
+              <MonitorSearchField
+                id="users-search"
+                label="Buscar usuário"
+                placeholder="Buscar por nome ou email..."
+                value={usersSearch}
+                onChange={(value) => {
+                  setUsersSearch(value);
                   setUsersPage(1);
                 }}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Tipo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  <SelectItem value="internal">Internos</SelectItem>
-                  <SelectItem value="external">Externos</SelectItem>
-                </SelectContent>
-              </Select>
-              <ExportCsvDialog
-                endpoint="/monitor/export/users"
-                filenamePrefix="usuarios"
-                title="Exportar usuários em Relatórios"
-                columns={USERS_EXPORT_COLUMNS}
-                initialFilters={{ search: usersSearch, user_type: usersTypeFilter }}
-                filters={[
-                  { type: "text", key: "search", label: "Busca (nome/email)", placeholder: "Filtrar..." },
-                  {
-                    type: "select",
-                    key: "user_type",
-                    label: "Tipo",
-                    options: [
-                      { value: "all", label: "Todos" },
-                      { value: "internal", label: "Internos" },
-                      { value: "external", label: "Externos" },
-                    ],
-                  },
-                  {
-                    type: "select",
-                    key: "status",
-                    label: "Situação",
-                    options: [
-                      { value: "all", label: "Todas" },
-                      { value: "true", label: "Ativos" },
-                      { value: "false", label: "Inativos" },
-                    ],
-                  },
-                ]}
+                className="sm:col-span-2 lg:col-span-9"
               />
-            </div>
+              <MonitorFilterField
+                label="Tipo de usuário"
+                htmlFor="users-type"
+                className="lg:col-span-3"
+              >
+                <Select
+                  value={usersTypeFilter}
+                  onValueChange={(v) => {
+                    setUsersTypeFilter(v);
+                    setUsersPage(1);
+                  }}
+                >
+                  <SelectTrigger id="users-type" className="w-full">
+                    <SelectValue placeholder="Tipo" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos</SelectItem>
+                    <SelectItem value="internal">Internos</SelectItem>
+                    <SelectItem value="external">Externos</SelectItem>
+                  </SelectContent>
+                </Select>
+              </MonitorFilterField>
+            </MonitorFilterPanel>
 
-            <Card>
-              <DraggableScroll>
-                <div className="min-w-max">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Nome</TableHead>
-                        <TableHead>Email</TableHead>
-                        <TableHead>Tipo</TableHead>
-                        <TableHead>Cargo</TableHead>
-                        <TableHead>Gestor</TableHead>
-                        <TableHead>Monitor</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Último Login</TableHead>
-                        <TableHead>Ações</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {usersLoading ? (
-                        <TableRow>
-                          <TableCell colSpan={10} className="text-center py-8">
-                            <RefreshCw className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
-                          </TableCell>
-                        </TableRow>
-                      ) : users.length === 0 ? (
-                        <TableRow>
-                          <TableCell
-                            colSpan={10}
-                            className="text-center py-8 text-muted-foreground"
+            <MonitorTableCard
+              icon={Users}
+              title="Usuários"
+              description="Contas cadastradas no sistema, com perfil, vínculo e último acesso."
+              count={usersPagination?.total_items ?? users.length}
+              countLabel="usuários"
+              footer={
+                usersPagination && (
+                  <MonitorPagination
+                    currentPage={usersPagination.current_page}
+                    totalPages={usersPagination.total_pages}
+                    totalItems={usersPagination.total_items}
+                    itemLabel="usuários"
+                    onPrevious={() => setUsersPage((p) => p - 1)}
+                    onNext={() => setUsersPage((p) => p + 1)}
+                  />
+                )
+              }
+            >
+              {usersLoading ? (
+                <MonitorTableState
+                  variant="loading"
+                  title="Carregando usuários..."
+                />
+              ) : users.length === 0 ? (
+                <MonitorTableState
+                  icon={Users}
+                  title="Nenhum usuário encontrado"
+                  description={
+                    activeUserFilterCount > 0
+                      ? "Ajuste a busca ou o filtro de tipo para ver outros resultados."
+                      : "Ainda não há usuários cadastrados para exibir."
+                  }
+                  action={
+                    activeUserFilterCount > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={resetUserFilters}
+                      >
+                        Limpar filtros
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <MonitorTable>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>ID</TableHead>
+                      <TableHead>Nome</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Cargo</TableHead>
+                      <TableHead>Gestor</TableHead>
+                      <TableHead>Monitor</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Último login</TableHead>
+                      <TableHead className="text-right">Ações</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {users.map((u) => (
+                      <TableRow key={u.id}>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {u.id}
+                        </TableCell>
+                        <TableCell
+                          className="max-w-[220px] truncate font-medium"
+                          title={u.name}
+                        >
+                          {u.name}
+                        </TableCell>
+                        <TableCell className="text-sm">{u.email}</TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              u.type === "internal" ? "default" : "secondary"
+                            }
                           >
-                            Nenhum usuário encontrado
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        users.map((u) => (
-                          <TableRow key={u.id}>
-                            <TableCell className="font-mono text-sm">
-                              {u.id}
-                            </TableCell>
-                            <TableCell className="font-medium">
-                              {u.name}
-                            </TableCell>
-                            <TableCell className="text-sm">{u.email}</TableCell>
-                            <TableCell>
-                              <Badge
-                                variant={
-                                  u.type === "internal"
-                                    ? "default"
-                                    : "secondary"
-                                }
-                              >
-                                {u.type === "internal" ? "Interno" : "Externo"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              {u.job_title || "-"}
-                            </TableCell>
-                            <TableCell>
-                              {u.is_supervisor && (
-                                <Badge variant="outline">Sim</Badge>
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              {u.is_admin && (
-                                <Badge variant="destructive">Sim</Badge>
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              <Badge
-                                variant={u.status ? "default" : "secondary"}
-                              >
-                                {u.status ? "Ativo" : "Inativo"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              {formatDate(u.last_login)}
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                  setTrackingUserEmail(u.email);
-                                  setActiveTab("tracking");
-                                }}
-                              >
-                                <Eye className="h-4 w-4" />
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              </DraggableScroll>
-            </Card>
-
-            {/* Pagination */}
-            {usersPagination && usersPagination.total_pages > 1 && (
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                  Pagina {usersPagination.current_page} de{" "}
-                  {usersPagination.total_pages} ({usersPagination.total_items}{" "}
-                  usuarios)
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={usersPage === 1}
-                    onClick={() => setUsersPage((p) => p - 1)}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={usersPage >= usersPagination.total_pages}
-                    onClick={() => setUsersPage((p) => p + 1)}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            )}
+                            {u.type === "internal" ? "Interno" : "Externo"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {u.job_title || "-"}
+                        </TableCell>
+                        <TableCell>
+                          {u.is_supervisor ? (
+                            <Badge variant="outline">Sim</Badge>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">
+                              -
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {u.is_admin ? (
+                            <Badge variant="secondary">Sim</Badge>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">
+                              -
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={u.status ? "default" : "secondary"}>
+                            {u.status ? "Ativo" : "Inativo"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {formatDate(u.last_login)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground hover:bg-monitor-surface hover:text-monitor-accent-strong"
+                            onClick={() => {
+                              setTrackingUserEmail(u.email);
+                              setActiveTab("tracking");
+                            }}
+                            aria-label={`Ver rastreamento de ${u.name}`}
+                            title="Ver rastreamento"
+                          >
+                            <Eye className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </MonitorTable>
+              )}
+            </MonitorTableCard>
           </TabsContent>
 
           {/* Shares Tab */}
           <TabsContent value="shares" className="space-y-4">
-            <div className="flex flex-col sm:flex-row gap-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar por nome ou email destinatário..."
-                  value={sharesSearch}
-                  onChange={(e) => {
-                    setSharesSearch(e.target.value);
-                    setSharesPage(1);
+            <MonitorFilterPanel
+              activeCount={activeShareFilterCount}
+              onReset={resetShareFilters}
+              actions={
+                <ExportCsvDialog
+                  endpoint="/monitor/export/shares"
+                  filenamePrefix="compartilhamentos"
+                  title="Exportar compartilhamentos em Relatórios"
+                  columns={SHARES_EXPORT_COLUMNS}
+                  initialFilters={{
+                    search: sharesSearch,
+                    status: sharesStatusFilter,
                   }}
-                  className="pl-10"
+                  filters={[
+                    {
+                      type: "text",
+                      key: "search",
+                      label: "Busca (nome/destinatário)",
+                      placeholder: "Filtrar...",
+                    },
+                    {
+                      type: "select",
+                      key: "status",
+                      label: "Status",
+                      options: [
+                        { value: "all", label: "Todos" },
+                        { value: "pending", label: "Pendente" },
+                        { value: "approved", label: "Aprovado" },
+                        { value: "active", label: "Ativo" },
+                        { value: "rejected", label: "Rejeitado" },
+                        { value: "expired", label: "Expirado" },
+                      ],
+                    },
+                    { type: "date", key: "start_date", label: "Data inicial" },
+                    { type: "date", key: "end_date", label: "Data final" },
+                  ]}
                 />
-              </div>
-              <Select
-                value={sharesStatusFilter}
-                onValueChange={(v) => {
-                  setSharesStatusFilter(v);
+              }
+            >
+              <MonitorSearchField
+                id="shares-search"
+                label="Buscar compartilhamento"
+                placeholder="Buscar por nome ou email destinatário..."
+                value={sharesSearch}
+                onChange={(value) => {
+                  setSharesSearch(value);
                   setSharesPage(1);
                 }}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  <SelectItem value="pending">Pendente</SelectItem>
-                  <SelectItem value="approved">Aprovado</SelectItem>
-                  <SelectItem value="active">Ativo</SelectItem>
-                  <SelectItem value="rejected">Rejeitado</SelectItem>
-                  <SelectItem value="expired">Expirado</SelectItem>
-                </SelectContent>
-              </Select>
-              <ExportCsvDialog
-                endpoint="/monitor/export/shares"
-                filenamePrefix="compartilhamentos"
-                title="Exportar compartilhamentos em Relatórios"
-                columns={SHARES_EXPORT_COLUMNS}
-                initialFilters={{ search: sharesSearch, status: sharesStatusFilter }}
-                filters={[
-                  { type: "text", key: "search", label: "Busca (nome/destinatário)", placeholder: "Filtrar..." },
-                  {
-                    type: "select",
-                    key: "status",
-                    label: "Status",
-                    options: [
-                      { value: "all", label: "Todos" },
-                      { value: "pending", label: "Pendente" },
-                      { value: "approved", label: "Aprovado" },
-                      { value: "active", label: "Ativo" },
-                      { value: "rejected", label: "Rejeitado" },
-                      { value: "expired", label: "Expirado" },
-                    ],
-                  },
-                  { type: "date", key: "start_date", label: "Data inicial" },
-                  { type: "date", key: "end_date", label: "Data final" },
-                ]}
+                className="sm:col-span-2 lg:col-span-9"
               />
-            </div>
+              <MonitorFilterField
+                label="Status"
+                htmlFor="shares-status"
+                className="lg:col-span-3"
+              >
+                <Select
+                  value={sharesStatusFilter}
+                  onValueChange={(v) => {
+                    setSharesStatusFilter(v);
+                    setSharesPage(1);
+                  }}
+                >
+                  <SelectTrigger id="shares-status" className="w-full">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos</SelectItem>
+                    <SelectItem value="pending">Pendente</SelectItem>
+                    <SelectItem value="approved">Aprovado</SelectItem>
+                    <SelectItem value="active">Ativo</SelectItem>
+                    <SelectItem value="rejected">Rejeitado</SelectItem>
+                    <SelectItem value="expired">Expirado</SelectItem>
+                  </SelectContent>
+                </Select>
+              </MonitorFilterField>
+            </MonitorFilterPanel>
 
-            <Card>
-              <DraggableScroll>
-                <div className="min-w-max">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Nome</TableHead>
-                        <TableHead>Destinatário</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Arquivos</TableHead>
-                        <TableHead>Criado por</TableHead>
-                        <TableHead>Aprovado por</TableHead>
-                        <TableHead>Criado em</TableHead>
-                        <TableHead>Expira em</TableHead>
+            <MonitorTableCard
+              icon={Share2}
+              title="Compartilhamentos"
+              description="Envios de arquivos criados, aprovados e o prazo de expiração de cada um."
+              count={sharesPagination?.total_items ?? shares.length}
+              countLabel="compartilhamentos"
+              footer={
+                sharesPagination && (
+                  <MonitorPagination
+                    currentPage={sharesPagination.current_page}
+                    totalPages={sharesPagination.total_pages}
+                    totalItems={sharesPagination.total_items}
+                    itemLabel="compartilhamentos"
+                    onPrevious={() => setSharesPage((p) => p - 1)}
+                    onNext={() => setSharesPage((p) => p + 1)}
+                  />
+                )
+              }
+            >
+              {sharesLoading ? (
+                <MonitorTableState
+                  variant="loading"
+                  title="Carregando compartilhamentos..."
+                />
+              ) : shares.length === 0 ? (
+                <MonitorTableState
+                  icon={Share2}
+                  title="Nenhum compartilhamento encontrado"
+                  description={
+                    activeShareFilterCount > 0
+                      ? "Ajuste a busca ou o filtro de status para ver outros resultados."
+                      : "Ainda não há compartilhamentos registrados para exibir."
+                  }
+                  action={
+                    activeShareFilterCount > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={resetShareFilters}
+                      >
+                        Limpar filtros
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <MonitorTable>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>ID</TableHead>
+                      <TableHead>Nome</TableHead>
+                      <TableHead>Destinatário</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Arquivos</TableHead>
+                      <TableHead>Criado por</TableHead>
+                      <TableHead>Aprovado por</TableHead>
+                      <TableHead>Criado em</TableHead>
+                      <TableHead>Expira em</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shares.map((s) => (
+                      <TableRow key={s.id}>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {s.id}
+                        </TableCell>
+                        <TableCell
+                          className="max-w-[220px] truncate font-medium"
+                          title={s.name || undefined}
+                        >
+                          {s.name || "-"}
+                        </TableCell>
+                        <TableCell
+                          className="max-w-[240px] truncate text-sm"
+                          title={s.external_email}
+                        >
+                          {s.external_email}
+                        </TableCell>
+                        <TableCell>{getStatusBadge(s.status)}</TableCell>
+                        <TableCell>
+                          <span className="inline-flex min-w-8 justify-center rounded-md bg-monitor-surface px-2 py-0.5 text-xs font-semibold text-monitor-accent-strong tabular-nums">
+                            {s.files_count}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {s.creator?.name || "-"}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {s.approver?.name || "-"}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {formatDate(s.created_at)}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {formatDate(s.expires_at)}
+                        </TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {sharesLoading ? (
-                        <TableRow>
-                          <TableCell colSpan={9} className="text-center py-8">
-                            <RefreshCw className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
-                          </TableCell>
-                        </TableRow>
-                      ) : shares.length === 0 ? (
-                        <TableRow>
-                          <TableCell
-                            colSpan={9}
-                            className="text-center py-8 text-muted-foreground"
-                          >
-                            Nenhum compartilhamento encontrado
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        shares.map((s) => (
-                          <TableRow key={s.id}>
-                            <TableCell className="font-mono text-sm">
-                              {s.id}
-                            </TableCell>
-                            <TableCell className="font-medium max-w-[200px] truncate">
-                              {s.name || "-"}
-                            </TableCell>
-                            <TableCell className="text-sm">
-                              {s.external_email}
-                            </TableCell>
-                            <TableCell>{getStatusBadge(s.status)}</TableCell>
-                            <TableCell>{s.files_count}</TableCell>
-                            <TableCell className="text-sm">
-                              {s.creator?.name || "-"}
-                            </TableCell>
-                            <TableCell className="text-sm">
-                              {s.approver?.name || "-"}
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              {formatDate(s.created_at)}
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              {formatDate(s.expires_at)}
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              </DraggableScroll>
-            </Card>
-
-            {/* Pagination */}
-            {sharesPagination && sharesPagination.total_pages > 1 && (
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                  Pagina {sharesPagination.current_page} de{" "}
-                  {sharesPagination.total_pages} ({sharesPagination.total_items}{" "}
-                  compartilhamentos)
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={sharesPage === 1}
-                    onClick={() => setSharesPage((p) => p - 1)}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={sharesPage >= sharesPagination.total_pages}
-                    onClick={() => setSharesPage((p) => p + 1)}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            )}
+                    ))}
+                  </TableBody>
+                </MonitorTable>
+              )}
+            </MonitorTableCard>
           </TabsContent>
 
           {/* Logs Tab */}
           <TabsContent value="logs" className="space-y-4">
-            <div className="space-y-3">
-              <div className="flex flex-col sm:flex-row gap-4">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Buscar por ação, detalhe ou usuário..."
-                    value={logsSearch}
-                    onChange={(e) => {
-                      setLogsSearch(e.target.value);
-                      setLogsPage(1);
-                    }}
-                    className="pl-10"
-                  />
-                </div>
-                <Select
-                  value={logsActionFilter}
-                  onValueChange={(v) => {
-                    setLogsActionFilter(v);
-                    setLogsPage(1);
-                  }}
-                >
-                  <SelectTrigger className="w-full sm:w-[220px]">
-                    <SelectValue placeholder="Ação" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todas as ações</SelectItem>
-                    {availableActions.map((action) => (
-                      <SelectItem key={action} value={action}>
-                        {action}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={logsUserFilter}
-                  onValueChange={(v) => {
-                    setLogsUserFilter(v);
-                    setLogsPage(1);
-                  }}
-                >
-                  <SelectTrigger className="w-full sm:w-[220px]">
-                    <SelectValue placeholder="Usuário" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todos os usuários</SelectItem>
-                    {availableLogUsers.map((logUser) => (
-                      <SelectItem key={logUser.id} value={String(logUser.id)}>
-                        {logUser.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-end gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    htmlFor="logs-start-date"
-                    className="text-xs text-muted-foreground"
-                  >
-                    Data e hora inicial
-                  </Label>
-                  <Input
-                    id="logs-start-date"
-                    type="datetime-local"
-                    value={logsStartDate}
-                    max={logsEndDate || undefined}
-                    onChange={(e) => {
-                      setLogsStartDate(e.target.value);
-                      setLogsPage(1);
-                    }}
-                    className="w-full sm:w-[210px]"
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    htmlFor="logs-end-date"
-                    className="text-xs text-muted-foreground"
-                  >
-                    Data e hora final
-                  </Label>
-                  <Input
-                    id="logs-end-date"
-                    type="datetime-local"
-                    value={logsEndDate}
-                    min={logsStartDate || undefined}
-                    onChange={(e) => {
-                      setLogsEndDate(e.target.value);
-                      setLogsPage(1);
-                    }}
-                    className="w-full sm:w-[210px]"
-                  />
-                </div>
-                {hasActiveLogFilters && (
-                  <Button
-                    variant="ghost"
-                    className="gap-2 self-start sm:self-auto"
-                    onClick={resetLogFilters}
-                  >
-                    <X className="h-4 w-4" />
-                    Limpar filtros
-                  </Button>
-                )}
-                <div className="flex items-center gap-3 sm:ml-auto">
+            <MonitorFilterPanel
+              activeCount={activeLogFilterCount}
+              onReset={resetLogFilters}
+              actions={
+                <>
                   {logsPagination && (
-                    <span className="text-sm text-muted-foreground whitespace-nowrap">
+                    <span className="px-1 text-xs whitespace-nowrap text-muted-foreground">
                       {logsPagination.total_items} registro
                       {logsPagination.total_items === 1 ? "" : "s"}
                     </span>
@@ -1368,286 +1377,469 @@ function MonitorContent() {
                       },
                     ]}
                   />
-                </div>
-              </div>
+                </>
+              }
+            >
+              <MonitorSearchField
+                id="logs-search"
+                label="Buscar"
+                placeholder="Buscar por ação, detalhe ou usuário..."
+                value={logsSearch}
+                onChange={(value) => {
+                  setLogsSearch(value);
+                  setLogsPage(1);
+                }}
+                className="sm:col-span-2 lg:col-span-6"
+              />
+              <MonitorFilterField
+                label="Ação"
+                htmlFor="logs-action"
+                className="lg:col-span-3"
+              >
+                <Select
+                  value={logsActionFilter}
+                  onValueChange={(v) => {
+                    setLogsActionFilter(v);
+                    setLogsPage(1);
+                  }}
+                >
+                  <SelectTrigger id="logs-action" className="w-full">
+                    <SelectValue placeholder="Ação" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas as ações</SelectItem>
+                    {availableActions.map((action) => (
+                      <SelectItem key={action} value={action}>
+                        {action}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </MonitorFilterField>
+              <MonitorFilterField
+                label="Usuário"
+                htmlFor="logs-user"
+                className="lg:col-span-3"
+              >
+                <Select
+                  value={logsUserFilter}
+                  onValueChange={(v) => {
+                    setLogsUserFilter(v);
+                    setLogsPage(1);
+                  }}
+                >
+                  <SelectTrigger id="logs-user" className="w-full">
+                    <SelectValue placeholder="Usuário" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos os usuários</SelectItem>
+                    {availableLogUsers.map((logUser) => (
+                      <SelectItem key={logUser.id} value={String(logUser.id)}>
+                        {logUser.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </MonitorFilterField>
+              <MonitorFilterField
+                label="Data e hora inicial"
+                htmlFor="logs-start-date"
+                className="lg:col-span-3"
+              >
+                <Input
+                  id="logs-start-date"
+                  type="datetime-local"
+                  value={logsStartDate}
+                  max={logsEndDate || undefined}
+                  onChange={(e) => {
+                    setLogsStartDate(e.target.value);
+                    setLogsPage(1);
+                  }}
+                  className="w-full"
+                />
+              </MonitorFilterField>
+              <MonitorFilterField
+                label="Data e hora final"
+                htmlFor="logs-end-date"
+                className="lg:col-span-3"
+              >
+                <Input
+                  id="logs-end-date"
+                  type="datetime-local"
+                  value={logsEndDate}
+                  min={logsStartDate || undefined}
+                  onChange={(e) => {
+                    setLogsEndDate(e.target.value);
+                    setLogsPage(1);
+                  }}
+                  className="w-full"
+                />
+              </MonitorFilterField>
 
               {logDateRangeInvalid && (
-                <p className="text-sm text-destructive" role="alert">
+                <p
+                  role="alert"
+                  className="text-xs font-medium text-destructive sm:col-span-2 lg:col-span-6 lg:self-center"
+                >
                   A data/hora inicial deve ser anterior à data/hora final.
                 </p>
               )}
-            </div>
+            </MonitorFilterPanel>
 
-            <Card>
-              <DraggableScroll>
-                <div className="min-w-max">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Ação</TableHead>
-                        <TableHead>Usuário</TableHead>
-                        <TableHead>Detalhe</TableHead>
-                        <TableHead>IP</TableHead>
-                        <TableHead>Data/Hora</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {logsLoading ? (
-                        <TableRow>
-                          <TableCell colSpan={6} className="text-center py-8">
-                            <RefreshCw className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
-                          </TableCell>
-                        </TableRow>
-                      ) : logs.length === 0 ? (
-                        <TableRow>
-                          <TableCell
-                            colSpan={6}
-                            className="text-center py-8 text-muted-foreground"
+            <MonitorTableCard
+              icon={Activity}
+              title="Logs de auditoria"
+              description="Registro cronológico das ações realizadas pelos usuários no sistema."
+              count={logsPagination?.total_items ?? logs.length}
+              countLabel="registros"
+              footer={
+                logsPagination && (
+                  <MonitorPagination
+                    currentPage={logsPagination.current_page}
+                    totalPages={logsPagination.total_pages}
+                    totalItems={logsPagination.total_items}
+                    itemLabel="logs"
+                    onPrevious={() => setLogsPage((p) => p - 1)}
+                    onNext={() => setLogsPage((p) => p + 1)}
+                  />
+                )
+              }
+            >
+              {logsLoading ? (
+                <MonitorTableState
+                  variant="loading"
+                  title="Carregando logs..."
+                />
+              ) : logs.length === 0 ? (
+                <MonitorTableState
+                  icon={Activity}
+                  title="Nenhum log encontrado"
+                  description={
+                    activeLogFilterCount > 0
+                      ? "Ajuste a ação, o usuário ou o período para ampliar a busca."
+                      : "Ainda não há atividades registradas para exibir."
+                  }
+                  action={
+                    activeLogFilterCount > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={resetLogFilters}
+                      >
+                        Limpar filtros
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <MonitorTable>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>ID</TableHead>
+                      <TableHead>Ação</TableHead>
+                      <TableHead>Usuário</TableHead>
+                      <TableHead>Detalhe</TableHead>
+                      <TableHead>IP</TableHead>
+                      <TableHead>Data/Hora</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {logs.map((log) => (
+                      <TableRow key={log.id}>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {log.id}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className="border-monitor-border bg-monitor-surface font-mono text-xs tracking-wide text-monitor-accent-strong"
                           >
-                            Nenhum log encontrado
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        logs.map((log) => (
-                          <TableRow key={log.id}>
-                            <TableCell className="font-mono text-sm">
-                              {log.id}
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant="outline">{log.action}</Badge>
-                            </TableCell>
-                            <TableCell className="text-sm">
-                              {log.user ? (
-                                <span title={log.user.email}>
-                                  {log.user.name}
-                                </span>
-                              ) : (
-                                <span className="text-muted-foreground">-</span>
-                              )}
-                            </TableCell>
-                            <TableCell
-                              className="text-sm max-w-[300px] truncate"
-                              title={log.detail || ""}
+                            {log.action}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {log.user ? (
+                            <span
+                              className="flex flex-col"
+                              title={log.user.email}
                             >
-                              {log.detail || "-"}
-                            </TableCell>
-                            <TableCell className="font-mono text-xs text-muted-foreground">
-                              {log.ip || "-"}
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              {formatDate(log.created_at)}
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              </DraggableScroll>
-            </Card>
-
-            {/* Pagination */}
-            {logsPagination && logsPagination.total_pages > 1 && (
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                  Pagina {logsPagination.current_page} de{" "}
-                  {logsPagination.total_pages} ({logsPagination.total_items}{" "}
-                  logs)
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={logsPage === 1}
-                    onClick={() => setLogsPage((p) => p - 1)}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={logsPage >= logsPagination.total_pages}
-                    onClick={() => setLogsPage((p) => p + 1)}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            )}
+                              <span className="leading-tight font-medium">
+                                {log.user.name}
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                {log.user.email}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell
+                          className="max-w-[320px] truncate text-sm"
+                          title={log.detail || ""}
+                        >
+                          {log.detail || "-"}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {log.ip || "-"}
+                        </TableCell>
+                        <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+                          {formatDate(log.created_at)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </MonitorTable>
+              )}
+            </MonitorTableCard>
           </TabsContent>
 
           {/* Emails Tab */}
           <TabsContent value="emails" className="space-y-4">
-            <div className="flex flex-col sm:flex-row gap-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar por destinatário, assunto ou erro..."
-                  value={emailsSearch}
-                  onChange={(e) => {
-                    setEmailsSearch(e.target.value);
+            <MonitorFilterPanel
+              activeCount={activeEmailFilterCount}
+              onReset={resetEmailFilters}
+              actions={
+                <ExportCsvDialog
+                  endpoint="/monitor/export/emails"
+                  filenamePrefix="emails"
+                  title="Exportar e-mails em Relatórios"
+                  columns={EMAILS_EXPORT_COLUMNS}
+                  initialFilters={{
+                    search: emailsSearch,
+                    status: emailsStatusFilter,
+                    email_type: emailsTypeFilter,
+                  }}
+                  filters={[
+                    {
+                      type: "text",
+                      key: "search",
+                      label: "Busca (destinatário/assunto/erro)",
+                      placeholder: "Filtrar...",
+                    },
+                    {
+                      type: "select",
+                      key: "status",
+                      label: "Status",
+                      options: EMAIL_STATUS_OPTIONS,
+                    },
+                    {
+                      type: "select",
+                      key: "email_type",
+                      label: "Tipo",
+                      options: EMAIL_TYPE_OPTIONS,
+                    },
+                    { type: "date", key: "start_date", label: "Data inicial" },
+                    { type: "date", key: "end_date", label: "Data final" },
+                  ]}
+                />
+              }
+            >
+              <MonitorSearchField
+                id="emails-search"
+                label="Buscar"
+                placeholder="Buscar por destinatário, assunto ou erro..."
+                value={emailsSearch}
+                onChange={(value) => {
+                  setEmailsSearch(value);
+                  setEmailsPage(1);
+                }}
+                className="sm:col-span-2 lg:col-span-6"
+              />
+              <MonitorFilterField
+                label="Status"
+                htmlFor="emails-status"
+                className="lg:col-span-3"
+              >
+                <Select
+                  value={emailsStatusFilter}
+                  onValueChange={(v) => {
+                    setEmailsStatusFilter(v);
                     setEmailsPage(1);
                   }}
-                  className="pl-10"
-                />
-              </div>
-              <Select
-                value={emailsStatusFilter}
-                onValueChange={(v) => {
-                  setEmailsStatusFilter(v);
-                  setEmailsPage(1);
-                }}
+                >
+                  <SelectTrigger id="emails-status" className="w-full">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EMAIL_STATUS_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </MonitorFilterField>
+              <MonitorFilterField
+                label="Tipo de e-mail"
+                htmlFor="emails-type"
+                className="lg:col-span-3"
               >
-                <SelectTrigger className="w-[160px]">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {EMAIL_STATUS_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select
-                value={emailsTypeFilter}
-                onValueChange={(v) => {
-                  setEmailsTypeFilter(v);
-                  setEmailsPage(1);
-                }}
-              >
-                <SelectTrigger className="w-[220px]">
-                  <SelectValue placeholder="Tipo" />
-                </SelectTrigger>
-                <SelectContent>
-                  {EMAIL_TYPE_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <ExportCsvDialog
-                endpoint="/monitor/export/emails"
-                filenamePrefix="emails"
-                title="Exportar e-mails em Relatórios"
-                columns={EMAILS_EXPORT_COLUMNS}
-                initialFilters={{
-                  search: emailsSearch,
-                  status: emailsStatusFilter,
-                  email_type: emailsTypeFilter,
-                }}
-                filters={[
-                  { type: "text", key: "search", label: "Busca (destinatário/assunto/erro)", placeholder: "Filtrar..." },
-                  { type: "select", key: "status", label: "Status", options: EMAIL_STATUS_OPTIONS },
-                  { type: "select", key: "email_type", label: "Tipo", options: EMAIL_TYPE_OPTIONS },
-                  { type: "date", key: "start_date", label: "Data inicial" },
-                  { type: "date", key: "end_date", label: "Data final" },
-                ]}
-              />
-            </div>
+                <Select
+                  value={emailsTypeFilter}
+                  onValueChange={(v) => {
+                    setEmailsTypeFilter(v);
+                    setEmailsPage(1);
+                  }}
+                >
+                  <SelectTrigger id="emails-type" className="w-full">
+                    <SelectValue placeholder="Tipo" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EMAIL_TYPE_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </MonitorFilterField>
+            </MonitorFilterPanel>
 
-            <Card>
-              <DraggableScroll>
-                <div className="min-w-max">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Tipo</TableHead>
-                        <TableHead>Destinatário</TableHead>
-                        <TableHead>Assunto</TableHead>
-                        <TableHead>Erro</TableHead>
-                        <TableHead>ID Compart.</TableHead>
-                        <TableHead>Data/Hora</TableHead>
-                        <TableHead>Ações</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {emailsLoading ? (
-                        <TableRow>
-                          <TableCell colSpan={9} className="text-center py-8">
-                            <RefreshCw className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
-                          </TableCell>
-                        </TableRow>
-                      ) : emailsError ? (
-                        <TableRow>
-                          <TableCell colSpan={9} className="text-center py-8">
-                            <p role="alert" className="text-sm text-destructive">
-                              Não foi possível carregar os e-mails.
-                            </p>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="mt-2"
-                              onClick={() => { void reloadEmails(); }}
-                            >
-                              Tentar novamente
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ) : emails.length === 0 ? (
-                        <TableRow>
-                          <TableCell
-                            colSpan={9}
-                            className="text-center py-8 text-muted-foreground"
+            <MonitorTableCard
+              icon={Mail}
+              title="E-mails enviados"
+              description="Histórico de notificações disparadas pelo sistema, com status e falhas de envio."
+              count={emailsPagination?.total_items ?? emails.length}
+              countLabel="e-mails"
+              footer={
+                emailsPagination && (
+                  <MonitorPagination
+                    currentPage={emailsPagination.current_page}
+                    totalPages={emailsPagination.total_pages}
+                    totalItems={emailsPagination.total_items}
+                    itemLabel="e-mails"
+                    onPrevious={() => setEmailsPage((p) => p - 1)}
+                    onNext={() => setEmailsPage((p) => p + 1)}
+                  />
+                )
+              }
+            >
+              {emailsLoading ? (
+                <MonitorTableState
+                  variant="loading"
+                  title="Carregando e-mails..."
+                />
+              ) : emailsError ? (
+                <MonitorTableState
+                  variant="error"
+                  title="Não foi possível carregar os e-mails"
+                  description="Verifique a conexão com o servidor e tente novamente."
+                  action={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        void reloadEmails();
+                      }}
+                    >
+                      Tentar novamente
+                    </Button>
+                  }
+                />
+              ) : emails.length === 0 ? (
+                <MonitorTableState
+                  icon={Mail}
+                  title="Nenhum e-mail encontrado"
+                  description={
+                    activeEmailFilterCount > 0
+                      ? "Ajuste os filtros de status e tipo para ampliar a busca."
+                      : "Ainda não há e-mails registrados para exibir."
+                  }
+                  action={
+                    activeEmailFilterCount > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={resetEmailFilters}
+                      >
+                        Limpar filtros
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <MonitorTable>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>ID</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Destinatário</TableHead>
+                      <TableHead>Assunto</TableHead>
+                      <TableHead>Erro</TableHead>
+                      <TableHead>ID Compart.</TableHead>
+                      <TableHead>Data/Hora</TableHead>
+                      <TableHead className="text-right">Ações</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {emails.map((email) => (
+                      <TableRow key={email.id}>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {email.id}
+                        </TableCell>
+                        <TableCell>
+                          {getEmailStatusBadge(email.status)}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {getEmailTypeLabel(email.email_type)}
+                        </TableCell>
+                        <TableCell
+                          className="max-w-[220px] truncate text-sm"
+                          title={email.to_email}
+                        >
+                          {email.to_email}
+                        </TableCell>
+                        <TableCell
+                          className="max-w-[240px] truncate text-sm"
+                          title={email.subject}
+                        >
+                          {email.subject || "-"}
+                        </TableCell>
+                        <TableCell
+                          className="max-w-[320px] truncate text-sm"
+                          title={email.error_message || ""}
+                        >
+                          {email.error_code || email.error_message ? (
+                            <span className="text-destructive">
+                              {email.error_code
+                                ? `[${email.error_code}] `
+                                : ""}
+                              {email.error_message || ""}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {email.share_id ?? "-"}
+                        </TableCell>
+                        <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+                          {formatDate(email.created_at)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="text-monitor-accent-strong hover:bg-monitor-surface hover:text-monitor-accent-strong"
+                            onClick={() => setSelectedEmailId(email.id)}
+                            aria-label={`Visualizar e-mail ${email.id}`}
                           >
-                            Nenhum e-mail encontrado
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        emails.map((email) => (
-                          <TableRow key={email.id}>
-                            <TableCell className="font-mono text-sm">
-                              {email.id}
-                            </TableCell>
-                            <TableCell>{getEmailStatusBadge(email.status)}</TableCell>
-                            <TableCell className="text-sm">
-                              {getEmailTypeLabel(email.email_type)}
-                            </TableCell>
-                            <TableCell className="text-sm">{email.to_email}</TableCell>
-                            <TableCell
-                              className="text-sm max-w-[240px] truncate"
-                              title={email.subject}
-                            >
-                              {email.subject}
-                            </TableCell>
-                            <TableCell
-                              className="text-sm max-w-[320px] truncate text-destructive"
-                              title={email.error_message || ""}
-                            >
-                              {email.error_code ? `[${email.error_code}] ` : ""}
-                              {email.error_message || (
-                                <span className="text-muted-foreground">-</span>
-                              )}
-                            </TableCell>
-                            <TableCell className="font-mono text-sm">
-                              {email.share_id ?? "-"}
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              {formatDate(email.created_at)}
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setSelectedEmailId(email.id)}
-                              >
-                                <Eye className="h-4 w-4 mr-1" />
-                                Visualizar
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              </DraggableScroll>
-            </Card>
+                            <Eye className="h-4 w-4" aria-hidden="true" />
+                            Visualizar
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </MonitorTable>
+              )}
+            </MonitorTableCard>
 
             <EmailDetailDialog
               emailId={selectedEmailId}
@@ -1655,95 +1847,113 @@ function MonitorContent() {
               renderStatusBadge={getEmailStatusBadge}
               getTypeLabel={getEmailTypeLabel}
             />
-
-            {/* Pagination */}
-            {emailsPagination && emailsPagination.total_pages > 1 && (
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                  Pagina {emailsPagination.current_page} de{" "}
-                  {emailsPagination.total_pages} ({emailsPagination.total_items}{" "}
-                  e-mails)
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={emailsPage === 1}
-                    onClick={() => setEmailsPage((p) => p - 1)}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={emailsPage >= emailsPagination.total_pages}
-                    onClick={() => setEmailsPage((p) => p + 1)}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            )}
           </TabsContent>
 
           {/* Tracking Tab */}
           <TabsContent value="tracking" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Rastreamento de Usuário</CardTitle>
-                <CardDescription>
-                  Digite o email do usuário para ver todo o histórico de
-                  atividades
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex gap-4">
-                  <Input
-                    placeholder="Email do usuario (ex: usuario@petrobras.com.br)"
-                    value={trackingUserEmail}
-                    onChange={(e) => setTrackingUserEmail(e.target.value)}
-                    className="max-w-[400px]"
-                    type="email"
-                  />
-                  <Button onClick={loadTracking} disabled={trackingLoading}>
-                    {trackingLoading ? (
-                      <RefreshCw className="h-4 w-4 animate-spin mr-2" />
-                    ) : (
-                      <Search className="h-4 w-4 mr-2" />
-                    )}
-                    Buscar
-                  </Button>
-                </div>
-                {trackingError && (
-                  <p className="text-sm text-destructive mt-2">
-                    {trackingError}
+            <section className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm">
+              <div className="flex items-center gap-3 border-b border-border/60 px-5 py-4">
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-monitor-surface text-monitor-accent-strong ring-1 ring-monitor-border"
+                >
+                  <Search className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 space-y-0.5">
+                  <h2 className="text-base leading-tight font-semibold text-card-foreground">
+                    Rastreamento de usuário
+                  </h2>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Informe o e-mail do usuário para ver todo o histórico de
+                    atividades.
                   </p>
-                )}
-              </CardContent>
-            </Card>
+                </div>
+              </div>
+
+              <form
+                className="monitor-filters flex flex-col gap-3 p-4 sm:flex-row sm:items-end"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void loadTracking();
+                }}
+              >
+                <MonitorSearchField
+                  id="tracking-email"
+                  type="email"
+                  label="E-mail do usuário"
+                  placeholder="usuario@petrobras.com.br"
+                  value={trackingUserEmail}
+                  onChange={setTrackingUserEmail}
+                  className="w-full sm:max-w-md"
+                />
+                <Button
+                  type="submit"
+                  disabled={trackingLoading}
+                  className="gap-2"
+                >
+                  {trackingLoading ? (
+                    <RefreshCw
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Search className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  Buscar
+                </Button>
+              </form>
+
+              {trackingError && (
+                <p role="alert" className="px-4 pb-4 text-sm text-destructive">
+                  {trackingError}
+                </p>
+              )}
+            </section>
 
             {trackingData && (
               <div className="space-y-6">
                 {/* User Info */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
+                <section className="overflow-hidden rounded-xl border border-border/70 bg-card text-card-foreground shadow-sm">
+                  <div className="flex items-center gap-3 border-b border-border/60 px-5 py-4">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-monitor-surface text-monitor-accent-strong ring-1 ring-monitor-border"
+                    >
                       <User className="h-5 w-5" />
-                      Dados do Usuário
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                      <div>
-                        <p className="text-sm text-muted-foreground">Nome</p>
-                        <p className="font-medium">{trackingData.user.name}</p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">Email</p>
-                        <p className="font-medium">{trackingData.user.email}</p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">Tipo</p>
+                    </span>
+                    <div className="min-w-0 space-y-0.5">
+                      <h2 className="text-base leading-tight font-semibold text-card-foreground">
+                        Dados do usuário
+                      </h2>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        Identificação, vínculo e último acesso do usuário
+                        rastreado.
+                      </p>
+                    </div>
+                  </div>
+
+                  <dl className="grid gap-x-6 gap-y-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="space-y-1">
+                      <dt className="text-xs font-medium text-muted-foreground">
+                        Nome
+                      </dt>
+                      <dd className="text-sm font-medium text-pretty">
+                        {trackingData.user.name}
+                      </dd>
+                    </div>
+                    <div className="space-y-1">
+                      <dt className="text-xs font-medium text-muted-foreground">
+                        Email
+                      </dt>
+                      <dd className="text-sm font-medium break-all">
+                        {trackingData.user.email}
+                      </dd>
+                    </div>
+                    <div className="space-y-1">
+                      <dt className="text-xs font-medium text-muted-foreground">
+                        Tipo
+                      </dt>
+                      <dd>
                         <Badge
                           variant={
                             trackingData.user.type === "internal"
@@ -1755,183 +1965,200 @@ function MonitorContent() {
                             ? "Interno"
                             : "Externo"}
                         </Badge>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">Status</p>
+                      </dd>
+                    </div>
+                    <div className="space-y-1">
+                      <dt className="text-xs font-medium text-muted-foreground">
+                        Status
+                      </dt>
+                      <dd>
                         <Badge
                           variant={
-                            trackingData.user.status ? "default" : "destructive"
+                            trackingData.user.status ? "default" : "secondary"
                           }
                         >
                           {trackingData.user.status ? "Ativo" : "Inativo"}
                         </Badge>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">
-                          Departamento
-                        </p>
-                        <p className="font-medium">
-                          {trackingData.user.department || "-"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">Cargo</p>
-                        <p className="font-medium">
-                          {trackingData.user.job_title || "-"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">
-                          Gestor
-                        </p>
-                        <p className="font-medium">
-                          {trackingData.user.is_supervisor ? "Sim" : "Nao"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">Monitor</p>
-                        <p className="font-medium">
-                          {trackingData.user.is_admin ? "Sim" : "Nao"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">
-                          Criado em
-                        </p>
-                        <p className="font-medium">
-                          {formatDate(trackingData.user.created_at)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">
-                          Último Login
-                        </p>
-                        <p className="font-medium">
-                          {formatDate(trackingData.user.last_login)}
-                        </p>
-                      </div>
+                      </dd>
                     </div>
-                  </CardContent>
-                </Card>
+                    <div className="space-y-1">
+                      <dt className="text-xs font-medium text-muted-foreground">
+                        Departamento
+                      </dt>
+                      <dd className="text-sm font-medium">
+                        {trackingData.user.department || "-"}
+                      </dd>
+                    </div>
+                    <div className="space-y-1">
+                      <dt className="text-xs font-medium text-muted-foreground">
+                        Cargo
+                      </dt>
+                      <dd className="text-sm font-medium">
+                        {trackingData.user.job_title || "-"}
+                      </dd>
+                    </div>
+                    <div className="space-y-1">
+                      <dt className="text-xs font-medium text-muted-foreground">
+                        Gestor
+                      </dt>
+                      <dd className="text-sm font-medium">
+                        {trackingData.user.is_supervisor ? "Sim" : "Não"}
+                      </dd>
+                    </div>
+                    <div className="space-y-1">
+                      <dt className="text-xs font-medium text-muted-foreground">
+                        Monitor
+                      </dt>
+                      <dd className="text-sm font-medium">
+                        {trackingData.user.is_admin ? "Sim" : "Não"}
+                      </dd>
+                    </div>
+                    <div className="space-y-1">
+                      <dt className="text-xs font-medium text-muted-foreground">
+                        Criado em
+                      </dt>
+                      <dd className="text-sm font-medium tabular-nums">
+                        {formatDate(trackingData.user.created_at)}
+                      </dd>
+                    </div>
+                    <div className="space-y-1">
+                      <dt className="text-xs font-medium text-muted-foreground">
+                        Último login
+                      </dt>
+                      <dd className="text-sm font-medium tabular-nums">
+                        {formatDate(trackingData.user.last_login)}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
 
                 {/* Stats */}
-                <div className="grid gap-4 md:grid-cols-4">
-                  <Card>
-                    <CardContent className="pt-6">
-                      <div className="text-2xl font-bold">
-                        {trackingData.stats.total_shares_created}
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        Shares Criados
-                      </p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="pt-6">
-                      <div className="text-2xl font-bold">
-                        {trackingData.stats.total_shares_approved}
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        Shares Aprovados
-                      </p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="pt-6">
-                      <div className="text-2xl font-bold">
-                        {trackingData.stats.total_files_uploaded}
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        Arquivos Enviados
-                      </p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="pt-6">
-                      <div className="text-2xl font-bold">
-                        {trackingData.stats.total_logs}
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        Logs Registrados
-                      </p>
-                    </CardContent>
-                  </Card>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <StatCard
+                    title="Compartilhamentos criados"
+                    value={trackingData.stats.total_shares_created}
+                    icon={<Share2 className="h-6 w-6 text-white" />}
+                    gradient="bg-gradient-to-br from-primary to-secondary"
+                  />
+                  <StatCard
+                    title="Compartilhamentos aprovados"
+                    value={trackingData.stats.total_shares_approved}
+                    icon={<CheckCircle className="h-6 w-6 text-white" />}
+                    gradient="bg-gradient-to-br from-green-500 to-emerald-500"
+                  />
+                  <StatCard
+                    title="Arquivos enviados"
+                    value={trackingData.stats.total_files_uploaded}
+                    icon={<HardDrive className="h-6 w-6 text-white" />}
+                    gradient="bg-gradient-to-br from-secondary to-[#0055aa]"
+                  />
+                  <StatCard
+                    title="Logs registrados"
+                    value={trackingData.stats.total_logs}
+                    icon={<Activity className="h-6 w-6 text-white" />}
+                    gradient="bg-gradient-to-br from-yellow-500 to-orange-500"
+                  />
                 </div>
 
                 {/* Shares Created */}
                 {trackingData.shares_created.length > 0 && (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Compartilhamentos Criados</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>ID</TableHead>
-                            <TableHead>Nome</TableHead>
-                            <TableHead>Destinatário</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead>Criado em</TableHead>
+                  <MonitorTableCard
+                    icon={Share2}
+                    title="Compartilhamentos criados"
+                    description="Envios de arquivos realizados por este usuário."
+                    count={trackingData.shares_created.length}
+                    countLabel="compartilhamentos"
+                  >
+                    <MonitorTable>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>ID</TableHead>
+                          <TableHead>Nome</TableHead>
+                          <TableHead>Destinatário</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Criado em</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {trackingData.shares_created.map((s) => (
+                          <TableRow key={s.id}>
+                            <TableCell className="font-mono text-xs text-muted-foreground">
+                              {s.id}
+                            </TableCell>
+                            <TableCell
+                              className="max-w-[220px] truncate font-medium"
+                              title={s.name || undefined}
+                            >
+                              {s.name || "-"}
+                            </TableCell>
+                            <TableCell className="text-sm">
+                              {s.external_email}
+                            </TableCell>
+                            <TableCell>
+                              {getStatusBadge(s.status)}
+                            </TableCell>
+                            <TableCell className="text-sm text-muted-foreground">
+                              {formatDate(s.created_at)}
+                            </TableCell>
                           </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {trackingData.shares_created.map((s) => (
-                            <TableRow key={s.id}>
-                              <TableCell>{s.id}</TableCell>
-                              <TableCell>{s.name || "-"}</TableCell>
-                              <TableCell>{s.external_email}</TableCell>
-                              <TableCell>{getStatusBadge(s.status)}</TableCell>
-                              <TableCell>{formatDate(s.created_at)}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </CardContent>
-                  </Card>
+                        ))}
+                      </TableBody>
+                    </MonitorTable>
+                  </MonitorTableCard>
                 )}
 
                 {/* Recent Logs */}
                 {trackingData.recent_logs.length > 0 && (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Logs Recentes (ultimos 100)</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <ScrollArea className="h-[300px]">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>ID</TableHead>
-                              <TableHead>Ação</TableHead>
-                              <TableHead>Detalhe</TableHead>
-                              <TableHead>IP</TableHead>
-                              <TableHead>Data/Hora</TableHead>
+                  <MonitorTableCard
+                    icon={Activity}
+                    title="Logs recentes"
+                    description="Últimos 100 eventos registrados para este usuário."
+                    count={trackingData.recent_logs.length}
+                    countLabel="registros"
+                  >
+                    <ScrollArea className="h-[320px]">
+                      <MonitorTable>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>ID</TableHead>
+                            <TableHead>Ação</TableHead>
+                            <TableHead>Detalhe</TableHead>
+                            <TableHead>IP</TableHead>
+                            <TableHead>Data/Hora</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {trackingData.recent_logs.map((log) => (
+                            <TableRow key={log.id}>
+                              <TableCell className="font-mono text-xs text-muted-foreground">
+                                {log.id}
+                              </TableCell>
+                              <TableCell>
+                                <Badge
+                                  variant="outline"
+                                  className="border-monitor-border bg-monitor-surface font-mono text-xs tracking-wide text-monitor-accent-strong"
+                                >
+                                  {log.action}
+                                </Badge>
+                              </TableCell>
+                              <TableCell
+                                className="max-w-[320px] truncate text-sm"
+                                title={log.detail || ""}
+                              >
+                                {log.detail || "-"}
+                              </TableCell>
+                              <TableCell className="font-mono text-xs text-muted-foreground">
+                                {log.ip || "-"}
+                              </TableCell>
+                              <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+                                {formatDate(log.created_at)}
+                              </TableCell>
                             </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {trackingData.recent_logs.map((log) => (
-                              <TableRow key={log.id}>
-                                <TableCell>{log.id}</TableCell>
-                                <TableCell>
-                                  <Badge variant="outline">{log.action}</Badge>
-                                </TableCell>
-                                <TableCell className="max-w-[300px] truncate">
-                                  {log.detail || "-"}
-                                </TableCell>
-                                <TableCell className="font-mono text-xs">
-                                  {log.ip || "-"}
-                                </TableCell>
-                                <TableCell>
-                                  {formatDate(log.created_at)}
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </ScrollArea>
-                    </CardContent>
-                  </Card>
+                          ))}
+                        </TableBody>
+                      </MonitorTable>
+                    </ScrollArea>
+                  </MonitorTableCard>
                 )}
               </div>
             )}
