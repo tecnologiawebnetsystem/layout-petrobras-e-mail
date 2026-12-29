@@ -15,7 +15,7 @@ import { AppSidebar } from "@/components/shared/app-sidebar"
 // Login, páginas externas (download/verificação) e docs ficam sem painel.
 const NAV_ROUTES = ["/upload", "/compartilhamentos", "/supervisor", "/logs", "/monitor"]
 
-export function AppChrome({ children }: { children: React.ReactNode }) {
+export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const hasHydrated = useAuthStore((state) => state._hasHydrated)
   const user = useAuthStore((state) => state.user)
