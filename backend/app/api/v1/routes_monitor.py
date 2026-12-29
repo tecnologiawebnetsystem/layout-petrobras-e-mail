@@ -16,6 +16,7 @@ Endpoints:
 - GET /monitor/tracking/by-email      - Rastreamento completo por email
 - GET /monitor/tracking/{id}          - Rastreamento completo por ID
 - GET /monitor/actions                - Tipos de acao distintos nos logs
+- GET /monitor/log-users              - Usuarios distintos presentes nos logs
 - GET /monitor/mip-diagnostico        - Diagnostico da integracao MIP SDK
 - POST /monitor/run-cleanup           - Executa o job de ciclo de vida
 - POST /monitor/cache/clear-oidc      - Invalida o cache OIDC/JWKS
@@ -354,13 +355,92 @@ def monitor_list_shares(
 # GET /monitor/logs - Lista TODOS os logs de auditoria
 # ---------------------------------------------------------------------------
 
+def _parse_log_datetime(value: str, *, end_of_range: bool) -> datetime:
+    """Converte um limite ISO 8601 de filtro de logs em datetime naive (horario do servidor).
+
+    Aceita somente data ("2025-01-31"), data/hora local ("2025-01-31T14:30") e
+    ISO com fuso ou sufixo Z. Quando ha hora, o limite final fecha o minuto
+    inteiro; quando ha somente data, o limite final vai ate o fim do dia.
+    """
+    text = value.strip().replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Data/hora invalida. Use o formato ISO 8601 (ex.: 2025-01-31T14:30).",
+        ) from exc
+
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone().replace(tzinfo=None)
+
+    if end_of_range:
+        has_time = "T" in text or " " in text
+        if has_time:
+            parsed = parsed.replace(second=59, microsecond=999999)
+        else:
+            parsed = parsed.replace(hour=23, minute=59, second=59, microsecond=999999)
+
+    return parsed
+
+
+def _filter_audit_logs(
+    query,
+    search: Optional[str],
+    action: Optional[str],
+    user_id: Optional[int],
+    user_term: Optional[str],
+    start_date: Optional[str],
+    end_date: Optional[str],
+):
+    """Aplica os filtros de logs; compartilhado entre listagem e exportacao."""
+    if search:
+        pattern = f"%{search}%"
+        query = query.where(
+            or_(
+                AuditLog.action.ilike(pattern),
+                AuditLog.detail.ilike(pattern),
+                AuditLog.user_id.in_(
+                    select(User.id).where(
+                        or_(User.name.ilike(pattern), User.email.ilike(pattern))
+                    )
+                ),
+            )
+        )
+    if action:
+        query = query.where(AuditLog.action == action.upper())
+    if user_id:
+        query = query.where(AuditLog.user_id == user_id)
+    if user_term:
+        pattern = f"%{user_term}%"
+        query = query.where(
+            AuditLog.user_id.in_(
+                select(User.id).where(
+                    or_(User.name.ilike(pattern), User.email.ilike(pattern))
+                )
+            )
+        )
+    if start_date:
+        query = query.where(
+            AuditLog.created_at >= _parse_log_datetime(start_date, end_of_range=False)
+        )
+    if end_date:
+        query = query.where(
+            AuditLog.created_at <= _parse_log_datetime(end_date, end_of_range=True)
+        )
+    return query
+
+
 @router.get("/logs")
 def monitor_list_logs(
-    search: Optional[str] = Query(None, description="Busca por acao ou detalhe"),
+    search: Optional[str] = Query(None, description="Busca por acao, detalhe ou usuario"),
     action: Optional[str] = Query(None, description="Filtro por tipo de acao"),
     user_id: Optional[int] = Query(None, description="Filtro por usuario"),
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
+    user_term: Optional[str] = Query(
+        None, alias="user", description="Busca por nome ou email do usuario"
+    ),
+    start_date: Optional[str] = Query(None, description="Data/hora inicial (ISO 8601)"),
+    end_date: Optional[str] = Query(None, description="Data/hora final (ISO 8601)"),
     page: int = Query(1, ge=1),
     limit: int = Query(100, ge=1, le=500),
     session: Session = Depends(get_session),
@@ -368,31 +448,9 @@ def monitor_list_logs(
     request: Request = None,
 ):
     """Lista TODOS os logs de auditoria do sistema com filtros e paginacao."""
-    query = select(AuditLog)
-
-    if search:
-        query = query.where(
-            or_(
-                AuditLog.action.ilike(f"%{search}%"),
-                AuditLog.detail.ilike(f"%{search}%"),
-            )
-        )
-    if action:
-        query = query.where(AuditLog.action == action.upper())
-    if user_id:
-        query = query.where(AuditLog.user_id == user_id)
-    if start_date:
-        try:
-            sd = datetime.fromisoformat(start_date)
-            query = query.where(AuditLog.created_at >= sd)
-        except ValueError:
-            pass
-    if end_date:
-        try:
-            ed = datetime.fromisoformat(end_date).replace(hour=23, minute=59, second=59)
-            query = query.where(AuditLog.created_at <= ed)
-        except ValueError:
-            pass
+    query = _filter_audit_logs(
+        select(AuditLog), search, action, user_id, user_term, start_date, end_date
+    )
 
     count_query = select(func.count()).select_from(query.subquery())
     total_items = session.exec(count_query).one()
@@ -655,42 +713,23 @@ LOGS_EXPORT_COLUMNS = [
 
 @router.get("/export/logs.csv")
 def monitor_export_logs_csv(
-    search: Optional[str] = Query(None),
-    action: Optional[str] = Query(None),
-    user_id: Optional[int] = Query(None),
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
+    search: Optional[str] = Query(None, description="Busca por acao, detalhe ou usuario"),
+    action: Optional[str] = Query(None, description="Filtro por tipo de acao"),
+    user_id: Optional[int] = Query(None, description="Filtro por usuario"),
+    user_term: Optional[str] = Query(
+        None, alias="user", description="Busca por nome ou email do usuario"
+    ),
+    start_date: Optional[str] = Query(None, description="Data/hora inicial (ISO 8601)"),
+    end_date: Optional[str] = Query(None, description="Data/hora final (ISO 8601)"),
     columns: Optional[str] = Query(None, description="Colunas separadas por virgula"),
     session: Session = Depends(get_session),
     user: User = Depends(require_auditor),
     request: Request = None,
 ):
-    """Exporta TODOS os logs de auditoria (respeitando filtros) como CSV."""
-    query = select(AuditLog)
-
-    if search:
-        query = query.where(
-            or_(
-                AuditLog.action.ilike(f"%{search}%"),
-                AuditLog.detail.ilike(f"%{search}%"),
-            )
-        )
-    if action:
-        query = query.where(AuditLog.action == action.upper())
-    if user_id:
-        query = query.where(AuditLog.user_id == user_id)
-    if start_date:
-        try:
-            sd = datetime.fromisoformat(start_date)
-            query = query.where(AuditLog.created_at >= sd)
-        except ValueError:
-            pass
-    if end_date:
-        try:
-            ed = datetime.fromisoformat(end_date).replace(hour=23, minute=59, second=59)
-            query = query.where(AuditLog.created_at <= ed)
-        except ValueError:
-            pass
+    """Exporta os logs de auditoria que atendem aos filtros informados como CSV."""
+    query = _filter_audit_logs(
+        select(AuditLog), search, action, user_id, user_term, start_date, end_date
+    )
 
     query = query.order_by(AuditLog.created_at.desc()).limit(EXPORT_MAX_ROWS)
     logs = session.exec(query).all()
@@ -1190,6 +1229,28 @@ def monitor_list_actions(
         select(AuditLog.action).distinct().order_by(AuditLog.action)
     ).all()
     return {"actions": list(actions)}
+
+
+# ---------------------------------------------------------------------------
+# GET /monitor/log-users - Usuarios distintos que possuem logs de auditoria
+# ---------------------------------------------------------------------------
+
+@router.get("/log-users")
+def monitor_log_users(
+    session: Session = Depends(get_session),
+    user: User = Depends(require_auditor),
+):
+    """Retorna os usuarios presentes nos logs de auditoria (opcoes do filtro de usuario)."""
+    log_user_ids = select(AuditLog.user_id).where(AuditLog.user_id.is_not(None))
+    users = session.exec(
+        select(User).where(User.id.in_(log_user_ids)).order_by(User.name)
+    ).all()
+    return {
+        "users": [
+            {"id": u.id, "name": u.name, "email": u.email}
+            for u in users
+        ]
+    }
 
 
 # ---------------------------------------------------------------------------

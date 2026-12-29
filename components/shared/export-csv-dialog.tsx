@@ -47,6 +47,7 @@ export interface CsvColumn {
 export type CsvFilterField =
   | { type: "text"; key: string; label: string; placeholder?: string }
   | { type: "date"; key: string; label: string }
+  | { type: "datetime"; key: string; label: string }
   | {
       type: "select"
       key: string
@@ -417,7 +418,13 @@ export function ExportCsvDialog({
                     ) : (
                       <Input
                         id={`filter-${filter.key}`}
-                        type={filter.type === "date" ? "date" : "text"}
+                        type={
+                          filter.type === "date"
+                            ? "date"
+                            : filter.type === "datetime"
+                              ? "datetime-local"
+                              : "text"
+                        }
                         placeholder={
                           filter.type === "text" ? filter.placeholder : undefined
                         }

@@ -22,6 +22,7 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -61,6 +62,7 @@ import {
   AlertTriangle,
   User,
   Download,
+  X,
 } from "lucide-react";
 
 // Tipos
@@ -132,6 +134,12 @@ interface LogItem {
   created_at: string | null;
   share_id: number | null;
   user: { id: number; name: string; email: string } | null;
+}
+
+interface LogUserOption {
+  id: number;
+  name: string;
+  email: string;
 }
 
 interface EmailItem {
@@ -305,7 +313,13 @@ function MonitorContent() {
   const [logsPage, setLogsPage] = useState(1);
   const [logsSearch, setLogsSearch] = useState("");
   const [logsActionFilter, setLogsActionFilter] = useState("all");
+  const [logsUserFilter, setLogsUserFilter] = useState("all");
+  const [logsStartDate, setLogsStartDate] = useState("");
+  const [logsEndDate, setLogsEndDate] = useState("");
   const [availableActions, setAvailableActions] = useState<string[]>([]);
+  const [availableLogUsers, setAvailableLogUsers] = useState<LogUserOption[]>(
+    [],
+  );
 
   // Emails state (filtro inicial em falhas)
   const [emailsPage, setEmailsPage] = useState(1);
@@ -417,6 +431,9 @@ function MonitorContent() {
       });
       if (logsSearch) params.set("search", logsSearch);
       if (logsActionFilter !== "all") params.set("action", logsActionFilter);
+      if (logsUserFilter !== "all") params.set("user_id", logsUserFilter);
+      if (logsStartDate) params.set("start_date", logsStartDate);
+      if (logsEndDate) params.set("end_date", logsEndDate);
 
       const data = await apiFetch<{ logs: LogItem[]; pagination: Pagination }>(
         `/monitor/logs?${params.toString()}`,
@@ -437,6 +454,18 @@ function MonitorContent() {
       setAvailableActions(data.actions);
     } catch (error) {
       console.error("[Monitor] Erro ao carregar ações:", error);
+    }
+  };
+
+  // Load users that have audit logs for the user filter
+  const loadLogUsers = async () => {
+    try {
+      const data = await apiFetch<{ users: LogUserOption[] }>(
+        "/monitor/log-users",
+      );
+      setAvailableLogUsers(data.users);
+    } catch (error) {
+      console.error("[Monitor] Erro ao carregar usuários dos logs:", error);
     }
   };
 
@@ -484,7 +513,17 @@ function MonitorContent() {
     if (pageLoading || activeTab !== "logs") return;
     loadLogs();
     if (availableActions.length === 0) loadActions();
-  }, [activeTab, logsPage, logsSearch, logsActionFilter, pageLoading]);
+    if (availableLogUsers.length === 0) loadLogUsers();
+  }, [
+    activeTab,
+    logsPage,
+    logsSearch,
+    logsActionFilter,
+    logsUserFilter,
+    logsStartDate,
+    logsEndDate,
+    pageLoading,
+  ]);
 
   // Helpers
   const formatDate = (dateStr: string | null) => {
@@ -535,6 +574,25 @@ function MonitorContent() {
 
   const getEmailTypeLabel = (type: string) =>
     EMAIL_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type;
+
+  const hasActiveLogFilters =
+    logsSearch !== "" ||
+    logsActionFilter !== "all" ||
+    logsUserFilter !== "all" ||
+    logsStartDate !== "" ||
+    logsEndDate !== "";
+
+  const logDateRangeInvalid =
+    logsStartDate !== "" && logsEndDate !== "" && logsStartDate > logsEndDate;
+
+  const resetLogFilters = () => {
+    setLogsSearch("");
+    setLogsActionFilter("all");
+    setLogsUserFilter("all");
+    setLogsStartDate("");
+    setLogsEndDate("");
+    setLogsPage(1);
+  };
 
   if (pageLoading) {
     return <FullPageLoader message="Carregando painel do monitor..." />;
@@ -1145,59 +1203,179 @@ function MonitorContent() {
 
           {/* Logs Tab */}
           <TabsContent value="logs" className="space-y-4">
-            <div className="flex flex-col sm:flex-row gap-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar por ação ou detalhe..."
-                  value={logsSearch}
-                  onChange={(e) => {
-                    setLogsSearch(e.target.value);
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Buscar por ação, detalhe ou usuário..."
+                    value={logsSearch}
+                    onChange={(e) => {
+                      setLogsSearch(e.target.value);
+                      setLogsPage(1);
+                    }}
+                    className="pl-10"
+                  />
+                </div>
+                <Select
+                  value={logsActionFilter}
+                  onValueChange={(v) => {
+                    setLogsActionFilter(v);
                     setLogsPage(1);
                   }}
-                  className="pl-10"
-                />
+                >
+                  <SelectTrigger className="w-full sm:w-[220px]">
+                    <SelectValue placeholder="Ação" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas as ações</SelectItem>
+                    {availableActions.map((action) => (
+                      <SelectItem key={action} value={action}>
+                        {action}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={logsUserFilter}
+                  onValueChange={(v) => {
+                    setLogsUserFilter(v);
+                    setLogsPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-full sm:w-[220px]">
+                    <SelectValue placeholder="Usuário" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos os usuários</SelectItem>
+                    {availableLogUsers.map((logUser) => (
+                      <SelectItem key={logUser.id} value={String(logUser.id)}>
+                        {logUser.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-              <Select
-                value={logsActionFilter}
-                onValueChange={(v) => {
-                  setLogsActionFilter(v);
-                  setLogsPage(1);
-                }}
-              >
-                <SelectTrigger className="w-[220px]">
-                  <SelectValue placeholder="Ação" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas</SelectItem>
-                  {availableActions.map((action) => (
-                    <SelectItem key={action} value={action}>
-                      {action}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <ExportCsvDialog
-                endpoint="/monitor/export/logs"
-                filenamePrefix="logs_auditoria"
-                title="Exportar logs em Relatórios"
-                columns={LOGS_EXPORT_COLUMNS}
-                initialFilters={{ search: logsSearch, action: logsActionFilter }}
-                filters={[
-                  { type: "text", key: "search", label: "Busca (ação/detalhe)", placeholder: "Filtrar..." },
-                  {
-                    type: "select",
-                    key: "action",
-                    label: "Ação",
-                    options: [
-                      { value: "all", label: "Todas" },
-                      ...availableActions.map((a) => ({ value: a, label: a })),
-                    ],
-                  },
-                  { type: "date", key: "start_date", label: "Data inicial" },
-                  { type: "date", key: "end_date", label: "Data final" },
-                ]}
-              />
+
+              <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <Label
+                    htmlFor="logs-start-date"
+                    className="text-xs text-muted-foreground"
+                  >
+                    Data e hora inicial
+                  </Label>
+                  <Input
+                    id="logs-start-date"
+                    type="datetime-local"
+                    value={logsStartDate}
+                    max={logsEndDate || undefined}
+                    onChange={(e) => {
+                      setLogsStartDate(e.target.value);
+                      setLogsPage(1);
+                    }}
+                    className="w-full sm:w-[210px]"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label
+                    htmlFor="logs-end-date"
+                    className="text-xs text-muted-foreground"
+                  >
+                    Data e hora final
+                  </Label>
+                  <Input
+                    id="logs-end-date"
+                    type="datetime-local"
+                    value={logsEndDate}
+                    min={logsStartDate || undefined}
+                    onChange={(e) => {
+                      setLogsEndDate(e.target.value);
+                      setLogsPage(1);
+                    }}
+                    className="w-full sm:w-[210px]"
+                  />
+                </div>
+                {hasActiveLogFilters && (
+                  <Button
+                    variant="ghost"
+                    className="gap-2 self-start sm:self-auto"
+                    onClick={resetLogFilters}
+                  >
+                    <X className="h-4 w-4" />
+                    Limpar filtros
+                  </Button>
+                )}
+                <div className="flex items-center gap-3 sm:ml-auto">
+                  {logsPagination && (
+                    <span className="text-sm text-muted-foreground whitespace-nowrap">
+                      {logsPagination.total_items} registro
+                      {logsPagination.total_items === 1 ? "" : "s"}
+                    </span>
+                  )}
+                  <ExportCsvDialog
+                    endpoint="/monitor/export/logs"
+                    filenamePrefix="logs_auditoria"
+                    title="Exportar logs filtrados"
+                    columns={LOGS_EXPORT_COLUMNS}
+                    initialFilters={{
+                      search: logsSearch,
+                      action: logsActionFilter,
+                      user_id: logsUserFilter,
+                      start_date: logsStartDate,
+                      end_date: logsEndDate,
+                    }}
+                    filters={[
+                      {
+                        type: "text",
+                        key: "search",
+                        label: "Busca (ação, detalhe ou usuário)",
+                        placeholder: "Filtrar...",
+                      },
+                      {
+                        type: "select",
+                        key: "action",
+                        label: "Ação",
+                        options: [
+                          { value: "all", label: "Todas as ações" },
+                          ...availableActions.map((a) => ({
+                            value: a,
+                            label: a,
+                          })),
+                        ],
+                      },
+                      {
+                        type: "select",
+                        key: "user_id",
+                        label: "Usuário",
+                        options: [
+                          { value: "all", label: "Todos os usuários" },
+                          ...availableLogUsers.map((logUser) => ({
+                            value: String(logUser.id),
+                            label: logUser.name,
+                          })),
+                        ],
+                      },
+                      {
+                        type: "datetime",
+                        key: "start_date",
+                        label: "Data e hora inicial",
+                      },
+                      {
+                        type: "datetime",
+                        key: "end_date",
+                        label: "Data e hora final",
+                      },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {logDateRangeInvalid && (
+                <p className="text-sm text-destructive" role="alert">
+                  A data/hora inicial deve ser anterior à data/hora final.
+                </p>
+              )}
             </div>
 
             <Card>
