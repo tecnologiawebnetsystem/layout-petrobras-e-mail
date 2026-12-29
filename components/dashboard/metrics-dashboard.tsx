@@ -1,35 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import type { ReactNode } from "react"
 
-import { Card } from "@/components/ui/card"
+import { StatCard } from "@/components/shared/stat-card"
 import { FileText, Clock, CheckCircle, XCircle } from "lucide-react"
 import { MetricDetailModal } from "./metric-detail-modal"
 import type { FileDetail } from "./metric-detail-modal"
-
-interface MetricCardProps {
-  title: string
-  value: string | number
-  icon: ReactNode
-  gradient: string
-  onClick?: () => void
-}
-
-function MetricCard({ title, value, icon, gradient, onClick }: MetricCardProps) {
-  return (
-    <Card className={`p-6 relative overflow-hidden card-hover ${onClick ? "cursor-pointer" : ""}`} onClick={onClick}>
-      <div className={`absolute inset-0 ${gradient} opacity-5`} />
-      <div className="relative z-10">
-        <div className="flex items-center justify-between mb-4">
-          <div className={`h-12 w-12 rounded-xl ${gradient} flex items-center justify-center`}>{icon}</div>
-        </div>
-        <p className="text-2xl font-bold text-foreground mb-1">{value}</p>
-        <p className="text-sm text-muted-foreground">{title}</p>
-      </div>
-    </Card>
-  )
-}
 
 interface MetricsDashboardProps {
   total: number
@@ -173,7 +149,14 @@ export function MetricsDashboard({ total, pending, approved, rejected, userType,
     <>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         {metrics.map((metric, index) => (
-          <MetricCard key={index} {...metric} />
+          <StatCard
+            key={index}
+            title={metric.title}
+            value={metric.value}
+            icon={metric.icon}
+            gradient={metric.gradient}
+            onClick={metric.onClick}
+          />
         ))}
       </div>
 

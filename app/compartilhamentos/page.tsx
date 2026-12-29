@@ -7,6 +7,7 @@ import { useWorkflowStore } from "@/lib/stores/workflow-store";
 import { AppHeader } from "@/components/shared/app-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { StatCard } from "@/components/shared/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
@@ -334,101 +335,52 @@ export default function CompartilhamentosPage() {
           </div>
 
           {/* Cards de Metricas - Clicaveis */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-            <Card
-              className={`cursor-pointer transition-all hover:scale-[1.02] hover:shadow-lg ${activeTab === "todos" ? "ring-2 ring-secondary shadow-lg" : ""}`}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
+            <StatCard
+              title="Total"
+              value={stats.total}
+              icon={<FileText className="h-6 w-6 text-white" />}
+              gradient="bg-gradient-to-br from-primary to-secondary"
+              active={activeTab === "todos"}
+              activeRingClass="ring-2 ring-secondary"
               onClick={() => handleFilterByStatus("todos")}
-            >
-              <CardContent className="p-4 md:p-5">
-                <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-secondary/10 to-secondary/5 flex items-center justify-center">
-                    <FileText className="h-6 w-6 text-secondary" />
-                  </div>
-                  <div>
-                    <p className="text-2xl md:text-3xl font-bold text-foreground">
-                      {stats.total}
-                    </p>
-                    <p className="text-sm text-muted-foreground">Total</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card
-              className={`cursor-pointer transition-all hover:scale-[1.02] hover:shadow-lg ${activeTab === "pending" ? "ring-2 ring-amber-500 shadow-lg" : ""}`}
+            />
+            <StatCard
+              title="Aguardando"
+              value={stats.pending}
+              icon={<Clock className="h-6 w-6 text-white" />}
+              gradient="bg-gradient-to-br from-yellow-500 to-orange-500"
+              active={activeTab === "pending"}
+              activeRingClass="ring-2 ring-yellow-500"
               onClick={() => handleFilterByStatus("pending")}
-            >
-              <CardContent className="p-4 md:p-5">
-                <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-amber-500/10 to-amber-500/5 flex items-center justify-center">
-                    <Clock className="h-6 w-6 text-amber-600" />
-                  </div>
-                  <div>
-                    <p className="text-2xl md:text-3xl font-bold text-foreground">
-                      {stats.pending}
-                    </p>
-                    <p className="text-sm text-muted-foreground">Aguardando</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card
-              className={`cursor-pointer transition-all hover:scale-[1.02] hover:shadow-lg ${activeTab === "approved" ? "ring-2 ring-emerald-500 shadow-lg" : ""}`}
+            />
+            <StatCard
+              title="Aprovados"
+              value={stats.approved}
+              icon={<CheckCircle2 className="h-6 w-6 text-white" />}
+              gradient="bg-gradient-to-br from-green-500 to-emerald-500"
+              active={activeTab === "approved"}
+              activeRingClass="ring-2 ring-green-500"
               onClick={() => handleFilterByStatus("approved")}
-            >
-              <CardContent className="p-4 md:p-5">
-                <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 flex items-center justify-center">
-                    <CheckCircle2 className="h-6 w-6 text-emerald-600" />
-                  </div>
-                  <div>
-                    <p className="text-2xl md:text-3xl font-bold text-foreground">
-                      {stats.approved}
-                    </p>
-                    <p className="text-sm text-muted-foreground">Aprovados</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card
-              className={`cursor-pointer transition-all hover:scale-[1.02] hover:shadow-lg ${activeTab === "rejected" ? "ring-2 ring-red-500 shadow-lg" : ""}`}
+            />
+            <StatCard
+              title="Rejeitados"
+              value={stats.rejected}
+              icon={<XCircle className="h-6 w-6 text-white" />}
+              gradient="bg-gradient-to-br from-red-500 to-rose-500"
+              active={activeTab === "rejected"}
+              activeRingClass="ring-2 ring-red-500"
               onClick={() => handleFilterByStatus("rejected")}
-            >
-              <CardContent className="p-4 md:p-5">
-                <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-red-500/10 to-red-500/5 flex items-center justify-center">
-                    <XCircle className="h-6 w-6 text-red-600" />
-                  </div>
-                  <div>
-                    <p className="text-2xl md:text-3xl font-bold text-foreground">
-                      {stats.rejected}
-                    </p>
-                    <p className="text-sm text-muted-foreground">Rejeitados</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card
-              className={`cursor-pointer transition-all hover:scale-[1.02] hover:shadow-lg ${activeTab === "cancelled" ? "ring-2 ring-gray-500 shadow-lg" : ""}`}
+            />
+            <StatCard
+              title="Cancelados"
+              value={stats.cancelled}
+              icon={<Ban className="h-6 w-6 text-white" />}
+              gradient="bg-gradient-to-br from-gray-500 to-slate-600"
+              active={activeTab === "cancelled"}
+              activeRingClass="ring-2 ring-gray-500"
               onClick={() => handleFilterByStatus("cancelled")}
-            >
-              <CardContent className="p-4 md:p-5">
-                <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-gray-500/10 to-gray-500/5 flex items-center justify-center">
-                    <Ban className="h-6 w-6 text-gray-600" />
-                  </div>
-                  <div>
-                    <p className="text-2xl md:text-3xl font-bold text-foreground">
-                      {stats.cancelled}
-                    </p>
-                    <p className="text-sm text-muted-foreground">Cancelados</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            />
           </div>
 
           {/* Barra de busca e filtros */}
