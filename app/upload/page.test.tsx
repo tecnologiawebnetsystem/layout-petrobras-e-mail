@@ -23,7 +23,9 @@ jest.mock("@/components/shared/breadcrumb-nav", () => ({ BreadcrumbNav: () => nu
 jest.mock("@/components/shared/page-header", () => ({ PageHeader: () => null }))
 jest.mock("@/components/shared/scroll-to-top", () => ({ ScrollToTop: () => null }))
 jest.mock("@/components/shared/notification-modal", () => ({ NotificationModal: () => null }))
-jest.mock("@/components/dashboard/metrics-dashboard", () => ({ MetricsDashboard: () => null }))
+jest.mock("@/components/dashboard/metrics-dashboard", () => ({
+  MetricsDashboard: () => <div data-testid="metricas-upload" />,
+}))
 jest.mock("@/components/upload/upload-success-modal", () => ({ UploadSuccessModal: () => null }))
 jest.mock("@/components/upload/mip-auth-modal", () => ({ MipAuthModal: () => null }))
 jest.mock("@/components/upload/drag-drop-zone", () => ({
@@ -55,4 +57,16 @@ it("exibe anexos, tempo de disponibilidade e descricao antes do aprovador", () =
       secoes[i - 1].compareDocumentPosition(secoes[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   }
+})
+
+it("exibe as métricas somente depois do formulário na página Upload", () => {
+  render(<UploadPage />)
+
+  const formulario = screen.getByLabelText("Enviar arquivos para aprovacao").closest("form")
+  const metricas = screen.getByTestId("metricas-upload")
+
+  expect(formulario).not.toBeNull()
+  expect(
+    formulario!.compareDocumentPosition(metricas) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
 })

@@ -389,12 +389,6 @@ export default function UploadPage() {
             subtitle="Envie documentos para destinatários externos com segurança"
           />
 
-          <MetricsDashboard
-            {...uploadStats}
-            userType="internal"
-            files={uploadFiles}
-          />
-
           <div className="bg-card/50 backdrop-blur-sm rounded-2xl shadow-xl border p-10 space-y-8 relative overflow-hidden mt-8">
             <form onSubmit={handleSubmit} className="space-y-7">
               <div className="space-y-3">
@@ -470,6 +464,14 @@ export default function UploadPage() {
                 </div>
               </div>
             </form>
+          </div>
+
+          <div className="mt-8">
+            <MetricsDashboard
+              {...uploadStats}
+              userType="internal"
+              files={uploadFiles}
+            />
           </div>
         </main>
         <ScrollToTop />
