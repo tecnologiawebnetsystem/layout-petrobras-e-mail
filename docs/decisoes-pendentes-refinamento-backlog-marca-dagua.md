@@ -58,6 +58,217 @@ Se preferir, responda copiando e completando os itens abaixo; “aprovar recomen
 - Critério de ativação/rollback: ____________________
 - Método de estimativa do time: ____________________
 
+## Guia de decisão para gestores
+
+Esta seção foi escrita para quem precisa aprovar as regras do produto sem precisar conhecer detalhes de programação. Para cada assunto, ela explica a pergunta em linguagem direta, mostra o que muda para as pessoas usuárias e sugere uma resposta inicial. A equipe técnica traduzirá as decisões aprovadas em requisitos e tarefas.
+
+### Como usar este documento
+
+1. Leia o **resumo para decisão** abaixo para entender o que está sendo proposto.
+2. Para cada decisão D-01 a D-13, escolha a recomendação ou descreva uma alternativa.
+3. Quando houver impacto em segurança, privacidade, MIP, operação ou licenciamento, a aprovação deve incluir a área indicada — uma decisão de Produto, sozinha, não substitui essas aprovações.
+4. Se não houver informação suficiente para decidir, responda **“precisamos avaliar”** e indique quem deve trazer a informação. A equipe não tratará silêncio como aprovação.
+5. Ao responder, registre também nome/área responsável e data. Isso evita interpretações diferentes durante o desenvolvimento.
+
+### Resumo em linguagem simples
+
+A proposta é que, ao compartilhar certos documentos, o sistema acrescente automaticamente uma marca visível antes de disponibilizá-los ao destinatário. A alteração aconteceria no servidor, não no computador do usuário. Para começar com um escopo controlado, a sugestão é cobrir PDF e imagens estáticas aprovadas, aplicar a marca a cada página de PDF ou à imagem inteira e impedir que um arquivo que deveria ser marcado seja compartilhado sem marca por causa de erro técnico.
+
+Antes de desenvolver, precisamos combinar o que a marca dirá, quais arquivos serão aceitos, o que fazer com arquivos antigos e documentos assinados, se o original será guardado, quais limites de tamanho/tempo serão aplicados e quem aprova biblioteca e operação. Essas escolhas mudam o comportamento do usuário, o custo, o armazenamento e a segurança; por isso não devem ser decididas implicitamente pela equipe de desenvolvimento.
+
+### Decisões explicadas uma a uma
+
+#### D-01 — Em quais compartilhamentos a marca deve ser obrigatória?
+
+**Em termos simples:** queremos marcar todo arquivo novo que alguém compartilhe, apenas compartilhamentos externos, ou somente alguns tipos de compartilhamento?
+
+**Por que precisamos decidir:** se a regra disser apenas “marcar PDF e imagens”, ainda falta dizer quando ela se aplica. Por exemplo, um PDF pode ser enviado para um parceiro externo ou compartilhado dentro da própria empresa; a regra pode ser diferente nesses casos.
+
+**Opções para escolher:**
+- **A. Obrigatória em todo compartilhamento externo novo de PDF/imagem elegível (recomendado).** Regra previsível e fácil de verificar.
+- **B. Obrigatória em todo compartilhamento, inclusive interno.** Mais abrangente; pode afetar fluxos internos e documentos de trabalho.
+- **C. Aplicada somente em situações específicas.** É necessário descrever quais situações e como o sistema as identifica.
+
+**Recomendação:** A. Não alterar arquivos já armazenados automaticamente nesta entrega; decidir separadamente como tratar arquivo antigo quando alguém tentar compartilhá-lo novamente.
+
+**Se ficar sem resposta:** não é possível definir quais uploads devem ser marcados nem provar que nenhum compartilhamento sujeito à regra escapou.
+
+**Resposta:** opção ___; exceções/observações ___; área que aprova ___; responsável ___; data ___ .
+
+#### D-02 — Quais tipos de arquivo entram na primeira entrega?
+
+**Em termos simples:** a marca funciona de forma diferente conforme o tipo de arquivo. Precisamos publicar uma lista do que será transformado e do que o sistema fará com os demais.
+
+**Opções para escolher:**
+- **A. Primeira fase com PDF e imagens estáticas aprovadas (recomendado):** JPEG, PNG, BMP, TIFF e WebP somente após testes. GIF animado, documentos Office, texto, planilhas CSV, áudio, vídeo e arquivos compactados ficam fora dessa fase.
+- **B. Incluir também formatos Office desde o início.** Amplia o benefício, mas exige converter/alterar documentos com layouts, fórmulas, macros ou recursos que podem mudar.
+- **C. Aceitar formatos não marcados.** Mais conveniente para quem envia, mas significa que alguns compartilhamentos sujeitos à proteção não terão marca. Exige aprovação explícita de Segurança e comunicação clara ao usuário.
+- **D. Recusar formatos que ainda não conseguimos marcar (recomendado para uma política obrigatória).** Pode impedir o envio desses formatos até uma fase futura.
+
+**Importante:** “o sistema já aceita esse formato” não significa “o formato recebe marca”. Os fluxos técnicos atuais aceitam alguns formatos além da proposta, então a política precisa esclarecer se esses arquivos serão aceitos sem marca ou bloqueados.
+
+**Resposta:** formatos obrigatórios ___; formatos que podem ser aceitos sem marca ___; formatos a bloquear ___; área que aprova ___ .
+
+#### D-03 — O que a marca deve dizer e como deve aparecer?
+
+**Em termos simples:** precisamos aprovar as palavras e a aparência que ficarão visíveis no documento enviado.
+
+**Exemplos de texto:** “COMPARTILHAMENTO EXTERNO” descreve a condição de envio; “CONFIDENCIAL” sugere uma classificação de segurança. Esses textos não significam a mesma coisa. Só usar um nível de classificação se ele corresponder à política corporativa.
+
+**O que escolher:** texto exato, idioma, posição, tamanho, cor/contraste e transparência. Em PDF, a proposta é repetir a marca em todas as páginas. Em imagem, ela deve ser legível sem esconder o assunto principal. A equipe apresentará amostras antes da aprovação final de aparência.
+
+**Recomendação:** começar com texto neutro “COMPARTILHAMENTO EXTERNO”, sem indicar uma classificação que o sistema não verificou.
+
+**Se ficar sem resposta:** a equipe não deve inventar o texto nem fixar aparência definitiva; somente um protótipo técnico poderá ser feito com rótulo claramente provisório.
+
+**Resposta:** texto exato ___; posição preferida ___; observações sobre identidade visual/legibilidade ___; aprovadores ___ .
+
+#### D-04 — A marca deve identificar quem recebeu o arquivo?
+
+**Em termos simples:** além de um texto genérico, queremos colocar na página o nome, e-mail ou algum identificador do destinatário?
+
+**Exemplo:** um documento com “COMPARTILHAMENTO EXTERNO” é igual para todos. Um documento com e-mail do destinatário pode ajudar a investigar uma cópia vazada, mas revela dado pessoal e exige regras de acesso e retenção.
+
+**Opções para escolher:**
+- **A. Somente texto genérico, sem dado pessoal (recomendado para começar).** Menor impacto de privacidade e mais simples de armazenar/reutilizar.
+- **B. Incluir um identificador aleatório do compartilhamento.** Permite relacionar a marca a um registro autorizado, sem imprimir diretamente nome/e-mail; ainda exige definir quem pode fazer essa consulta e por quanto tempo o dado é mantido.
+- **C. Incluir nome ou e-mail do destinatário.** Maior identificação visual e maior impacto de privacidade; requer aprovação de Privacidade e Segurança, além de regras para destinatários múltiplos.
+
+**Resposta:** opção ___; finalidade de rastreamento ___; quem pode consultar a relação entre identificador e destinatário ___; retenção ___; aprovação de Privacidade ___ .
+
+#### D-05 — O sistema deve guardar também uma cópia do arquivo original?
+
+**Em termos simples:** depois de criar a versão marcada, devemos conservar o arquivo que a pessoa enviou, sem a marca?
+
+**Opções para escolher:**
+- **A. Não guardar uma cópia original disponível para compartilhamento (recomendado).** O objeto entregue é a versão processada; reduz o risco de alguém obter o arquivo sem marca.
+- **B. Guardar o original para uso interno controlado.** Pode ajudar em necessidades operacionais, mas exige definir local separado, quem pode acessar, justificativa, prazo de retenção e exclusão. O original nunca pode ser acessível por link destinado ao usuário externo.
+
+**Importante:** manter uma cópia protegida pode aumentar armazenamento e obrigações de segurança. Essa cópia não deve ser confundida com a limpeza temporária necessária quando um upload falha.
+
+**Resposta:** opção ___; se guardar, finalidade ___; equipe autorizada ___; retenção/exclusão ___; aprovadores de Segurança e Storage ___ .
+
+#### D-06 — O que fazer com PDF assinado, protegido ou incompatível com MIP?
+
+**Em termos simples:** colocar uma marca altera o documento. Em muitos casos, isso invalida a assinatura digital, e alguns arquivos protegidos não podem ser editados sem afetar a proteção.
+
+**Opções para escolher:**
+- **A. Recusar o envio e explicar o motivo (recomendado quando a assinatura/proteção precisa ser preservada).** A pessoa poderá enviar uma versão adequada ou usar um fluxo alternativo aprovado.
+- **B. Permitir uma exceção sem marca.** O arquivo segue sem a proteção visual; essa exceção precisa ter motivo, autorização e registro definidos.
+- **C. Transformar e aceitar que a assinatura deixe de ser válida.** Só é aceitável se o negócio confirmar que a assinatura não precisa continuar válida e o usuário for avisado.
+
+**Pergunta para MIP:** a saída do processamento MIP pode ser aberta e marcada sem remover ou enfraquecer a classificação/proteção? A resposta deve vir do responsável MIP, não ser presumida pela engenharia.
+
+**Recomendação:** A para arquivos que não podem ser transformados com segurança; nunca substituir silenciosamente pelo original sem marca.
+
+**Resposta:** opção por PDF assinado ___; por arquivo criptografado/protegido ___; parecer MIP ___; área que aprova ___ .
+
+#### D-07 — Se a marca falhar, o usuário ainda pode compartilhar o arquivo?
+
+**Em termos simples:** o que acontece se o arquivo estiver corrompido, a biblioteca falhar ou o processamento exceder o limite?
+
+**Opções para escolher:**
+- **A. Bloquear o compartilhamento e pedir novo envio ou correção (recomendado).** O sistema não entrega o arquivo sem marca. Pode haver uma mensagem de erro e uma nova tentativa.
+- **B. Permitir seguir sem marca em uma exceção aprovada.** Exige dizer quem pode autorizar, para quais formatos/situações e como essa exceção será auditada.
+
+**Recomendação:** A. Uma falha técnica não deve se transformar automaticamente em uma exceção de segurança.
+
+**Resposta:** opção ___; quem pode autorizar exceção, se houver ___; mensagem desejada ao usuário ___; aprovadores ___ .
+
+#### D-08 — Que evidência o sistema deve guardar?
+
+**Em termos simples:** precisamos conseguir distinguir um arquivo que passou pelo processo novo de um arquivo antigo ou não verificado.
+
+**Recomendação:** guardar um estado de processamento e a versão da regra usada. Avaliar se o campo de checksum existente pode guardar o identificador matemático (SHA-256) da versão final armazenada. Um checksum ajuda a reconhecer se os bytes mudaram; não contém o documento, mas ainda é um dado técnico ligado ao arquivo.
+
+**O que aprovar:** quais metadados ficam no banco, quais eventos vão para auditoria, quem pode consultar esses dados e por quanto tempo. Logs não devem conter o conteúdo, tokens nem links temporários de acesso.
+
+**Se ficar sem resposta:** não será possível identificar com segurança se um arquivo pré-existente foi marcado.
+
+**Resposta:** aprovar estado e versão da política? ___; checksum final? ___; eventos de auditoria ___; acesso/retenção ___; responsáveis de Dados, Segurança e Auditoria ___ .
+
+#### D-09 — Qual tamanho e tempo de processamento são aceitáveis?
+
+**Em termos simples:** documentos grandes ou com muitas páginas podem levar mais tempo e consumir mais recursos. Precisamos combinar limites e o tempo máximo que a pessoa usuária deve esperar.
+
+**Opções para escolher:**
+- **A. Processar durante o envio, se medições mostrarem que atende ao tempo de espera e à capacidade operacional (recomendado para um MVP simples).**
+- **B. Colocar o processamento em fila e avisar quando terminar.** Mais adequado para processamento demorado, mas cria uma experiência assíncrona e requer status, notificações e tratamento de falhas adicionais.
+
+**O que ainda será medido:** máximo de bytes, páginas por PDF, dimensões/pixels por imagem, duração e uso de memória. O limite atual de upload não foi validado para essa transformação; os números devem vir de teste, não de chute.
+
+**Resposta:** fluxo síncrono ou em fila ___; tempo máximo aceitável ___; volumes típicos/picos conhecidos ___; quem aprova os limites ___ .
+
+#### D-10 — Quais bibliotecas e licenças podem ser usadas?
+
+**Em termos simples:** a marca será aplicada com componentes de software. Antes de incluí-los no produto, precisamos confirmar custo/licença, segurança e compatibilidade com os servidores da empresa.
+
+**A equipe técnica verificará:** licença para uso comercial, vulnerabilidades conhecidas, compatibilidade com a versão Python/container usada, disponibilidade pelo repositório de pacotes interno e dependências adicionais de sistema. Pillow e PyMuPDF são apenas candidatos neste momento, não uma escolha final.
+
+**Decisão esperada dos gestores:** indicar o processo e os aprovadores necessários para licenciamento e Segurança de Supply Chain; não é necessário escolher uma biblioteca sem avaliação técnica.
+
+**Resposta:** áreas/aprovadores de licenciamento ___; política ou restrições conhecidas ___; aprovação de supply chain ___ .
+
+#### D-11 — Como lidar com arquivos antigos e outros caminhos de envio?
+
+**Em termos simples:** hoje existem formas diferentes de carregar ou associar arquivos. Se apenas o formulário principal aplicar a marca, outro caminho pode permitir que um arquivo passe sem o mesmo tratamento.
+
+**Opções para escolher:**
+- **A. Todos os caminhos ativos passam pela mesma regra; desativar os que não puderem ser protegidos (recomendado).** Maior consistência; pode exigir ajustar integrações existentes.
+- **B. Manter exceções por sistema/rota.** Exige uma lista de exceções, dono de negócio, finalidade, prazo e controles compensatórios.
+- **C. Reprocessar arquivos antigos em massa.** Não recomendado como parte inicial: envolve risco, custo, retenção, possíveis alterações de documentos e estratégia de reversão. Pode ser um projeto separado.
+
+**Recomendação:** não permitir que um arquivo antigo ou enviado por caminho alternativo seja tratado como conforme só porque existe no banco. Antes de novo compartilhamento, deve ser verificado ou enviado novamente pelo fluxo protegido.
+
+**Resposta:** opção ___; sistemas/integrações dependentes conhecidos ___; arquivos antigos: bloquear, reenviar ou reprocessar? ___; responsáveis ___ .
+
+#### D-12 — Como liberar a funcionalidade e como voltar atrás?
+
+**Em termos simples:** a equipe precisa testar antes de liberar para todos. Se houver problema em produção, a reversão não pode abrir acesso a arquivos sem marca.
+
+**Recomendação:** começar em ambiente de teste, validar qualidade e operação e só então ativar conforme aprovação. Se for necessário interromper a função, o comportamento seguro pode ser pausar novos envios dos formatos sujeitos à regra até corrigir — não entregar o original sem marca.
+
+**O que precisa ficar combinado:** quem autoriza a ativação, quais sinais serão monitorados (falhas, duração, uso de recursos e limpeza de arquivos temporários), quem atende incidentes e quem pode determinar pausa/rollback.
+
+**Resposta:** ambientes/etapas de liberação ___; critérios para liberar ___; responsável por ativar ___; responsável por pausar/rollback ___; contatos operacionais ___ .
+
+#### D-13 — Como estimar e priorizar o trabalho?
+
+**Em termos simples:** os documentos existentes apresentam estimativas diferentes. Uma estimativa é esforço de trabalho (pessoa-dias); outra não deve ser confundida com prazo de calendário. As incertezas de rotas alternativas, banco, bibliotecas e testes ainda podem alterar o tamanho do trabalho.
+
+**Recomendação:** não aprovar um número como compromisso agora. Primeiro fechar as decisões de escopo, fazer uma prova técnica e mapear os caminhos ativos. Depois, Engenharia divide o trabalho em histórias menores, estima esforço e dependências; Produto prioriza e Operação informa janelas de liberação.
+
+**Resposta:** responsável por reestimar ___; método de estimativa do time ___; prioridade de negócio ___; data/reunião de refinamento ___ .
+
+### Formulário consolidado para retorno dos gestores
+
+Copie e preencha. Se não houver decisão, use “em avaliação”, informe quem precisa participar e uma data prevista para retorno.
+
+```text
+D-01 Escopo dos compartilhamentos: opção ___ / observações ___
+D-02 Formatos incluídos, bloqueados e permitidos sem marca: ___
+D-03 Texto exato e orientação visual: ___
+D-04 Identificação na marca: opção ___ / finalidade ___ / retenção ___
+D-05 Cópia original: opção ___ / finalidade e controles, se aplicável ___
+D-06 PDF assinado/protegido e compatibilidade MIP: ___
+D-07 O que fazer quando a transformação falhar: ___
+D-08 Metadados, auditoria, acesso e retenção: ___
+D-09 Processamento síncrono ou em fila / tempo e limites desejados: ___
+D-10 Aprovadores de licença e segurança de dependências: ___
+D-11 Arquivos antigos, integrações e caminhos alternativos: ___
+D-12 Critérios de ativação, monitoramento e rollback: ___
+D-13 Responsável e momento para reestimar/priorizar: ___
+
+Participantes/aprovadores: ___
+Responsável por consolidar as respostas: ___
+Data da resposta: ___
+Itens ainda em avaliação, responsável e previsão: ___
+```
+
+### O que acontece depois do retorno
+
+A equipe técnica registrará as decisões aprovadas, atualizará a especificação técnica e converterá os itens em histórias de backlog com critérios de aceite. Decisões que alterem segurança, privacidade, MIP, armazenamento ou formatos serão encaminhadas aos aprovadores correspondentes. Enquanto uma decisão bloqueadora estiver em avaliação, ela não será tratada como autorizada para produção.
+
 ## Nota de precisão
 
 A recomendação é deliberadamente conservadora. O refinamento final ainda depende de decisões de política, teste de fidelidade em arquivos representativos, validação de licença/runtime e inventário dos consumidores dos endpoints antigos. Portanto, este documento reduz ambiguidades e indica a decisão padrão, mas não afirma que toda regra de negócio já foi aprovada.
