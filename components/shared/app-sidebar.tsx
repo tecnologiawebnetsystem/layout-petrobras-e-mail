@@ -43,11 +43,11 @@ function SidebarItem({
       aria-current={active ? "page" : undefined}
       title={collapsed ? undefined : item.label}
       className={cn(
-        "relative flex items-center rounded-xl text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "group relative flex items-center rounded-xl text-sm transition-[color,background-color,transform] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]",
         collapsed ? "h-11 w-11 justify-center" : "min-h-11 gap-3 px-3 py-2.5",
         active
-          ? "text-white shadow-sm"
-          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          ? "font-semibold"
+          : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
       style={active ? activeStyle : undefined}
     >
@@ -57,7 +57,16 @@ function SidebarItem({
           className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-accent"
         />
       )}
-      <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <Icon
+        className="h-5 w-5 shrink-0 transition-transform duration-200 ease-out group-hover:-translate-y-0.5"
+        aria-hidden="true"
+      />
+      {active && collapsed && (
+        <span
+          aria-hidden="true"
+          className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-accent"
+        />
+      )}
       {collapsed ? (
         <span className="sr-only">{item.label}</span>
       ) : (
@@ -87,7 +96,6 @@ export function AppSidebar() {
 
   const navItems = getNavItems(user)
   const theme = getProfileTheme(user?.userType)
-  const ProfileIcon = theme.Icon
 
   if (navItems.length === 0) return null
 
@@ -99,6 +107,12 @@ export function AppSidebar() {
         className="fixed bottom-0 left-0 top-[var(--app-header-height)] z-40 hidden flex-col border-r border-border/60 bg-sidebar text-sidebar-foreground shadow-sm transition-[width] duration-200 ease-out md:flex"
         style={{ width: collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED }}
       >
+        <div aria-hidden="true" className="flex h-1 shrink-0">
+          <span className="flex-1 bg-[var(--petrobras-green)]" />
+          <span className="flex-1 bg-[var(--petrobras-yellow)]" />
+          <span className="flex-1 bg-[var(--petrobras-blue)]" />
+        </div>
+
         <div
           className={cn(
             "flex items-center gap-2 pb-3 pt-4",
@@ -162,20 +176,6 @@ export function AppSidebar() {
             ))}
           </ul>
         </nav>
-
-        <div className="border-t border-border/60 p-3">
-          <div
-            className={cn(
-              "flex items-center rounded-xl bg-muted/60 text-xs font-semibold text-muted-foreground",
-              collapsed ? "justify-center py-2" : "gap-2 px-2.5 py-2",
-            )}
-            title={`Perfil: ${theme.label}`}
-          >
-            <ProfileIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!collapsed && <span className="truncate">Perfil: {theme.label}</span>}
-            {collapsed && <span className="sr-only">Perfil: {theme.label}</span>}
-          </div>
-        </div>
       </aside>
     </TooltipProvider>
   )

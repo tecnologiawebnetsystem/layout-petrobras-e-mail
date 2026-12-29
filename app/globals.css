@@ -8,10 +8,19 @@
   /* Cores institucionais oficiais da Petrobras */
   --petrobras-green: #00a859;
   --petrobras-green-dark: #008a48;
+  --petrobras-green-light: #00c46a;
   --petrobras-yellow: #fdb913;
   --petrobras-yellow-dark: #e5a510;
   --petrobras-blue: #003f7f;
   --petrobras-blue-light: #0055aa;
+
+  /* Item ativo do menu lateral: fundo tingido e texto na cor do perfil */
+  --sidebar-active-bg-green: rgba(0, 168, 89, 0.12);
+  --sidebar-active-fg-green: #006636;
+  --sidebar-active-bg-slate: rgba(47, 79, 79, 0.12);
+  --sidebar-active-fg-slate: #1e3535;
+  --sidebar-active-bg-blue: rgba(0, 63, 127, 0.1);
+  --sidebar-active-fg-blue: #003f7f;
 
   /* Altura do cabeçalho fixo de largura total: faixa tricolor (0.375rem) + barra (4rem) */
   --app-header-height: 4.375rem;
@@ -75,8 +84,15 @@
   --sidebar-border: oklch(0.269 0 0);
   --sidebar-ring: oklch(0.439 0 0);
 
-  /* Azul institucional clareado para manter contraste sobre fundos escuros */
+  /* Cores institucionais clareadas para manter contraste sobre fundos escuros */
+  --petrobras-green-light: #45d98c;
   --petrobras-blue-light: #6ea8e0;
+  --sidebar-active-bg-green: rgba(0, 168, 89, 0.22);
+  --sidebar-active-fg-green: #6fe0a6;
+  --sidebar-active-bg-slate: rgba(143, 184, 184, 0.18);
+  --sidebar-active-fg-slate: #b7d3d3;
+  --sidebar-active-bg-blue: rgba(0, 85, 170, 0.26);
+  --sidebar-active-fg-blue: #8ab9ea;
 
   /* Adicionando variáveis de gráficos para tema escuro */
   --chart-1: #00a859;

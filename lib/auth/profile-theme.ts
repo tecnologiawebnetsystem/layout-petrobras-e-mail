@@ -13,7 +13,7 @@ export type ProfileTheme = {
   Icon: ElementType
   /** Estilo inline do cabeçalho gradiente */
   headerStyle: React.CSSProperties
-  /** Fundo do item ativo no painel lateral (contraste AA com texto branco) */
+  /** Fundo e texto do item ativo no painel lateral (tom do perfil, com variantes para tema escuro) */
   sidebarActiveStyle: React.CSSProperties
   /** Classes Tailwind para anel do avatar */
   avatarRingClass: string
@@ -39,7 +39,10 @@ export function getProfileTheme(userType: string | undefined): ProfileTheme {
         label: "Gestor",
         Icon: ShieldAlert,
         headerStyle: { background: "linear-gradient(135deg, #1e3535 0%, #2f4f4f 55%, #3d6666 100%)" },
-        sidebarActiveStyle: { background: "linear-gradient(90deg, #162828 0%, #2f4f4f 100%)" },
+        sidebarActiveStyle: {
+          backgroundColor: "var(--sidebar-active-bg-slate)",
+          color: "var(--sidebar-active-fg-slate)",
+        },
         avatarRingClass: "ring-2 ring-offset-1",
         avatarRingStyle: { "--tw-ring-color": "#2f4f4f" } as React.CSSProperties,
         activeClass: "font-semibold",
@@ -54,7 +57,10 @@ export function getProfileTheme(userType: string | undefined): ProfileTheme {
         label: "Monitor",
         Icon: Eye,
         headerStyle: { background: "linear-gradient(135deg, #003f7f 0%, #0055aa 55%, #1a6fbb 100%)" },
-        sidebarActiveStyle: { background: "linear-gradient(90deg, #002a56 0%, #003f7f 100%)" },
+        sidebarActiveStyle: {
+          backgroundColor: "var(--sidebar-active-bg-blue)",
+          color: "var(--sidebar-active-fg-blue)",
+        },
         avatarRingClass: "ring-2 ring-offset-1",
         avatarRingStyle: { "--tw-ring-color": "#0055aa" } as React.CSSProperties,
         activeClass: "font-semibold",
@@ -69,7 +75,10 @@ export function getProfileTheme(userType: string | undefined): ProfileTheme {
         label: "Remetente",
         Icon: Briefcase,
         headerStyle: { background: "linear-gradient(135deg, #008a48 0%, #00a859 55%, #00c46a 100%)" },
-        sidebarActiveStyle: { background: "linear-gradient(90deg, #006636 0%, #008a48 100%)" },
+        sidebarActiveStyle: {
+          backgroundColor: "var(--sidebar-active-bg-green)",
+          color: "var(--sidebar-active-fg-green)",
+        },
         avatarRingClass: "ring-2 ring-offset-1",
         avatarRingStyle: { "--tw-ring-color": "#00a859" } as React.CSSProperties,
         activeClass: "font-semibold",
