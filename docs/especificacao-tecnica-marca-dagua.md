@@ -242,3 +242,173 @@ Usar `4xx` para rejeições determinísticas de política/entrada e erro tempor�
 ## 11. Estimativa e dependências de planejamento
 
 A avaliação original registra 25–39 pessoa-dias, enquanto a proposta atribui 1 dia a cada uma das dez histórias e soma 10 dias. A cobertura real inclui rotas legacy/presigned, estado de arquivos antigos, migration externa potencial, compatibilidade Python 3.14, benchmark e decisões de política, portanto a estimativa atual não é suficientemente consistente para compromisso. Reestimar WTR-01…WTR-10 após o spike e depois de decidir se as rotas legadas serão retiradas ou integradas; estimar aprovação externa e prazo de calendário separadamente.
+
+## 12. Guia de execução para quem está começando no repositório
+
+Esta seção explica como navegar pelo fluxo e como dividir a implementação em mudanças pequenas. Ela não substitui as decisões de negócio ainda pendentes na seção 11 e no documento de decisões.
+
+### 12.1 Mapa mental do fluxo
+
+- **Frontend:** coleta os arquivos e dados do formulário. Ele não é uma fronteira de segurança: qualquer regra importante precisa ser repetida/garantida no backend.
+- **BFF (Backend for Frontend):** rota Next.js que encaminha a requisição ao backend. Neste caso, `/api/shares/create` é um proxy; não deve transformar arquivos nem decidir se a marca é obrigatória.
+- **API FastAPI:** valida a requisição HTTP e chama a lógica de aplicação. `routes_shares.py` é a camada de entrada para o fluxo de compartilhamentos.
+- **Service:** contém a regra de negócio. `share_service.py` coordena processamento, armazenamento e registros. O novo `watermark_service.py` deve fazer somente validação e transformação dos bytes, sem criar shares, falar com o browser ou decidir permissões.
+- **MIP:** processamento corporativo existente. A saída dele é a entrada do watermark; não se deve tentar remover ou contornar a proteção MIP.
+- **S3:** armazenamento de objetos. A chave (`key_s3`) identifica o objeto, não prova que seu conteúdo está marcado.
+- **Banco de dados:** guarda metadados e vínculos. Uma transação SQL não desfaz automaticamente um `put_object` no S3; a aplicação precisa limpar objetos enviados quando uma operação posterior falhar.
+- **Download:** emite URL pré-assinada ou monta ZIP. É uma fronteira de entrega: precisa usar apenas a chave/estado que a política considera conforme.
+
+### 12.2 Sequência de implementação com entregas verificáveis
+
+Não começar alterando todos os endpoints ao mesmo tempo. Concluir cada etapa e deixar testes reproduzíveis antes de avançar.
+
+1. **Confirmar as decisões bloqueadoras.** Registrar no backlog quem aprovou os formatos, o texto, o tratamento de arquivos antigos, PDFs assinados/protegidos, originais e limites. Se uma decisão não estiver tomada, manter a funcionalidade bloqueada por configuração segura; não escolher um comportamento silenciosamente.
+2. **Mapear contratos e testes existentes.** Ler os handlers e services listados na seção 7, localizar como os erros são serializados e como o backend injeta dependências. Identificar testes/factories existentes para `RestrictedFile`, `Share`, S3 e MIP. Usar os padrões atuais em vez de criar uma segunda arquitetura.
+3. **Fazer o spike isolado.** Em um branch de trabalho, provar as bibliotecas candidatas com fixtures sintéticas: abrir, transformar, reabrir a saída e verificar dimensões/páginas. Registrar versões, licença, compatibilidade, dependências do container, memória e duração. O spike não deve gravar em S3 nem usar documentos corporativos reais.
+4. **Implementar o serviço puro.** Criar funções pequenas: identificar formato real, validar elegibilidade, aplicar o transformador específico e devolver um resultado tipado. O serviço recebe bytes já processados pelo MIP e não conhece sessão, usuário, share, banco ou S3.
+5. **Cobrir o serviço por testes unitários.** Antes de integrar, provar entradas válidas e inválidas, política por formato, limites e erros. Os testes devem usar conteúdo gerado em memória ou fixtures pequenas aprovadas.
+6. **Integrar somente o fluxo central.** No ponto entre `process_upload_file(...)` e `put_object(...)`, passar adiante apenas os bytes finais, MIME validado e metadados calculados no servidor. Preservar a ordem e os blocos de rollback já existentes. Testar lote com mais de um arquivo e falha no segundo item.
+7. **Persistir estado somente após confirmar o desenho do banco.** Se houver migration, coordenar com quem administra o banco e o deploy. Registros existentes não podem ser marcados como `applied` por conveniência: usar estado legado/desconhecido definido pela política. Testar leitura de registro legado e rollback da migration em ambiente não produtivo.
+8. **Fechar entradas alternativas.** Para cada rota de upload, associação por `file_ids` e upload pré-assinado, escolher e implementar uma das opções documentadas: chamar o mesmo pipeline, finalizar e validar no servidor, ou rejeitar/desativar. Não deixar uma rota “temporária” habilitada em produção sem cobertura.
+9. **Proteger a entrega.** Confirmar que download individual, ZIP e qualquer compartilhamento existente não entregam objeto que falhou ou não foi verificado. Fazer isso sem mudar autorização existente para destinatários válidos.
+10. **Ajustar interface e operação.** Somente depois de estabilizar os códigos de erro, exibir mensagem clara ao usuário. Adicionar métricas técnicas sem conteúdo de arquivo, plano de ativação e rollback que não reabra acesso a originais.
+11. **Revisar e liberar.** Executar os testes requeridos, revisar diff e migration, obter aprovações registradas e ativar primeiro em ambiente controlado. A aprovação da feature exige evidência de todos os critérios da seção 9.
+
+### 12.3 Contrato interno sugerido
+
+A assinatura abaixo é conceitual. Adaptar nomes e tipos aos padrões de tipagem já usados no backend; não copiar como implementação pronta sem conferir o código:
+
+```python
+@dataclass(frozen=True)
+class WatermarkResult:
+    content_bytes: bytes
+    content_type: str
+    extension: str
+    status: str
+    policy_version: str
+    sha256: str
+
+
+def apply_watermark(
+    filename: str,
+    content_bytes: bytes,
+    declared_content_type: str | None,
+    policy: WatermarkPolicy,
+) -> WatermarkResult:
+    ...
+```
+
+Regras do contrato:
+
+- `filename`, MIME declarado e bytes são entradas não confiáveis. O servidor valida tamanho, extensão permitida e formato real por parsing/magic bytes; MIME/extensão não substituem validação do conteúdo.
+- `policy` é montada a partir da configuração aprovada do servidor. O request HTTP não pode enviar `status`, `policy_version`, texto arbitrário, limite ampliado ou opção de pular a marca.
+- `content_bytes` de saída são os bytes que serão persistidos. `sha256` é calculado sobre esses bytes finais, se o contrato de `checksum` permitir esse significado.
+- Para formatos fora de política, o serviço não retorna os bytes originais com status de sucesso. Ele retorna um resultado `not_required` somente se a política aprovada permitir explicitamente esse caso; caso contrário lança erro tipado.
+- As exceções devem ser específicas o suficiente para o handler mapear um código público estável. Mensagens internas não devem incluir bytes, conteúdo extraído, tokens ou stack trace na resposta.
+
+### 12.4 Pseudofluxo esperado no serviço de compartilhamento
+
+A ordem abaixo serve como roteiro de leitura e revisão; nomes reais de variáveis e funções podem diferir no código:
+
+```text
+para cada upload recebido:
+  validar limite bruto e dados mínimos
+  resultado_mip = process_upload_file(upload)
+  resultado_watermark = apply_watermark(
+      nome seguro,
+      resultado_mip.content_bytes,
+      tipo declarado,
+      política obtida no backend
+  )
+  gravar resultado_watermark.content_bytes no S3
+  guardar a chave criada para eventual compensação
+  preparar metadados do arquivo a partir do resultado validado
+
+somente depois de todos os uploads e gravações necessários:
+  persistir arquivos, vínculos e share na transação existente
+
+se qualquer etapa falhar:
+  rollback do banco, quando iniciado
+  remover do S3 todas as chaves gravadas nesta tentativa
+  registrar falha técnica sem conteúdo sensível
+  retornar erro controlado; não criar link nem entregar bytes originais
+```
+
+A limpeza S3 é uma **compensação**: ela tenta desfazer efeitos externos à transação SQL. Deve tolerar chave ausente e registrar falha de limpeza de forma observável; não deve mascarar a exceção original. Se o repositório tiver um helper de rollback existente, reutilizá-lo e cobrir o caso de falha parcial.
+
+### 12.5 Regras para configuração e rollout
+
+- Configurações de texto/layout, versão, limites e formatos devem ser tipadas/validadas no carregamento da aplicação e ter nomes explícitos. Segredos não fazem parte da configuração da marca.
+- Definir comportamento seguro por ambiente. Se a política de produção exige watermark e a configuração necessária está ausente ou inválida, uploads elegíveis devem falhar fechados; não usar defaults que enviem o original.
+- Uma flag de rollout pode controlar ativação apenas se o estado desativado também for seguro (por exemplo, bloquear uploads elegíveis). “Desligar a feature e continuar aceitando originais” não é rollback seguro.
+- Guardar a versão da política usada no momento da transformação, para que uma alteração de texto/layout no futuro seja distinguível. Não reprocessar automaticamente objetos existentes ao mudar essa versão.
+- Registrar métricas agregadas: contagem por resultado/formato, duração e falhas por código. Evitar nomes, e-mails, conteúdo, URL pré-assinada ou tokens em labels de métricas/logs.
+
+### 12.6 Orientação para migration e compatibilidade de dados
+
+Se os metadados de watermark forem persistidos:
+
+1. Confirmar qual banco/schema é gerenciado por migrations e como elas são aplicadas nos ambientes. O repositório indica que a execução automática de Alembic não está ativa; coordenar a aplicação explicitamente.
+2. Preferir mudança aditiva compatível: nova coluna nullable ou com valor legado previsto, sem renomear/remover coluna existente nesta entrega.
+3. Escolher tamanho/tipo/default conforme convenções do modelo e banco real; validar migration contra schema de staging antes de produção.
+4. Definir o valor dos registros existentes como `legacy`/não verificado, nunca `applied`.
+5. Atualizar o modelo ORM e, somente se necessário, schema de resposta. Campos de status/versão/hash são de escrita exclusiva do servidor.
+6. Testar caminho com registros novos, registros antigos, migration aplicada e falha/rollback. Planejar downgrade sem apagar evidência necessária; se downgrade destrói dados, documentar isso e exigir aprovação.
+
+### 12.7 Cenários mínimos de teste descritos como comportamento
+
+| Cenário | Preparação | Resultado esperado |
+|---|---|---|
+| PDF válido com várias páginas | Gerar PDF pequeno com pelo menos duas páginas | Marca presente em todas as páginas; saída abre e mantém número de páginas. |
+| Imagem com orientação EXIF | Criar JPEG com orientação diferente da visualização padrão | Saída tem orientação visual correta e marca legível. |
+| Bytes incompatíveis com extensão | Enviar bytes de outro formato com extensão `.pdf` | Rejeição controlada; nenhum `put_object` e nenhum registro compartilhável. |
+| Formato fora do escopo | Enviar formato não aprovado | Resposta segue a decisão de política; nunca retornar sucesso alegando que foi marcado. |
+| Falha no transformador | Substituir transformador por mock que lança exceção | Erro estável, sem S3 nem share ativo, sem detalhes internos na resposta. |
+| Falha S3 após transformação | Fazer mock de `put_object` falhar | Nenhum registro de sucesso; compensações aplicadas quando houve objeto parcial. |
+| Falha em arquivo posterior do lote | Primeiro `put_object` funciona e segundo falha | Rollback do share e tentativa de remover todos os objetos criados pelo lote. |
+| Arquivo legado por `file_ids` | Criar registro sem estado conforme | Associação/download negados conforme política; não alterar silenciosamente o registro para `applied`. |
+| Download e ZIP | Preparar arquivo `applied` e arquivo não conforme | O primeiro segue o fluxo existente; o segundo é recusado antes de emitir URL ou incluir bytes. |
+| Request adulterado | Enviar status/versão/texto de marca como campos extras | Campos não mudam política nem metadados gravados pelo backend. |
+
+Os exemplos acima descrevem intenção. Usar fixtures, `pytest`, mocks e padrões do projeto conforme já configurados; não criar testes que dependam de AWS real para cada execução unitária.
+
+### 12.8 Como investigar falhas sem enfraquecer a política
+
+- **Erro de formato:** confirmar bytes reais, extensão e allowlist aprovada; não “resolver” aceitando o MIME do navegador.
+- **Erro de biblioteca/runtime:** reproduzir com fixture mínima, verificar versão/instalação e imagem container. Não ignorar exceção e prosseguir com bytes originais.
+- **Timeout ou consumo alto:** reduzir/limitar entrada dentro da política e medir; não remover limites para fazer o teste passar.
+- **Erro no S3:** distinguir falha antes/depois da gravação e confirmar limpeza das chaves; não criar registro de sucesso como fallback.
+- **Falha de migration:** revisar estado do schema e processo de deploy com o responsável pelo banco; não marcar registros históricos como conformes para contornar incompatibilidade.
+- **Mensagem genérica no frontend:** correlacionar por código de erro/ID técnico seguro; não exibir traceback ou detalhes de infraestrutura ao usuário.
+
+### 12.9 Definition of Done para cada história de desenvolvimento
+
+Uma história técnica só está pronta quando:
+
+- o comportamento está coberto por teste compatível com o nível da mudança;
+- a falha é segura e não disponibiliza original fora da política;
+- logs e resposta HTTP não expõem documento, credenciais, tokens ou stack trace;
+- limites e tipos são validados no backend;
+- arquivos gravados, MIME, extensão, checksum e estado descrevem a mesma saída final;
+- fluxos existentes de autorização, MIP, aprovação e expiração continuam respeitados;
+- migration/configuração/dependências estão documentadas no próprio código de forma compatível com padrões do projeto;
+- diff foi revisado e não contém mudanças de formatação ou arquivos gerados sem relação com a história.
+
+## 13. Glossário rápido
+
+| Termo | Significado neste documento |
+|---|---|
+| BFF | Backend for Frontend: rota Next.js que encaminha requisições do navegador ao backend. |
+| Bytes finais | Conteúdo depois de MIP e watermark, que será enviado ao S3. |
+| Fail-closed | Em caso de dúvida ou falha, negar a operação protegida em vez de liberar arquivo sem verificação. |
+| Idempotência | Repetir uma operação com a mesma identidade não deve causar efeitos duplicados. Uma transformação determinística, sozinha, não impede criação de dois shares. |
+| Magic bytes | Assinatura binária usada como uma evidência do formato real, além da extensão e MIME informados. |
+| Migration | Alteração versionada do schema do banco, aplicada de forma controlada aos ambientes. |
+| URL pré-assinada | URL temporária que concede acesso direto a um objeto; precisa ser emitida somente depois das verificações de autorização e conformidade. |
+| Rollback/compensação | Reverter a transação do banco e tentar remover objetos externos já gravados no S3. |
+| `file_ids` | Referências a arquivos já cadastrados, que não necessariamente passaram pelo fluxo novo de upload. |
+| Fixture | Arquivo pequeno e controlado usado por testes; preferir dados sintéticos e não sensíveis. |
+
+## 14. Limites desta especificação
+
+Este documento é um roteiro técnico detalhado para orientar uma pessoa desenvolvedora júnior, mas não é aprovação de política nem garantia de que cada detalhe está fechado. Os valores concretos de layout, limites, dependências, estados de banco e mensagens permanecem sujeitos às decisões listadas no documento de decisões pendentes e à confirmação dos padrões atuais do repositório. Antes de codificar, a pessoa responsável deve validar os contratos e helpers citados nas seções 2 e 7 contra o branch de implementação que será usado.
