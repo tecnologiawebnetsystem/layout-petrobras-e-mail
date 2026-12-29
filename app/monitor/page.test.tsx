@@ -68,7 +68,7 @@ it("informa a falha ao carregar e permite tentar novamente", async () => {
 
   await openEmailsTab()
 
-  expect(await screen.findByText("Não foi possível carregar os e-mails.")).toBeTruthy()
+  expect(await screen.findByText("Não foi possível carregar os e-mails")).toBeTruthy()
   expect(screen.queryByText("Nenhum e-mail encontrado")).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }))
   expect(await screen.findByText("falha@example.com")).toBeTruthy()
