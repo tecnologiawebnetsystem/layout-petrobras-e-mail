@@ -1940,7 +1940,7 @@ function SupervisorSection() {
                 </div>
                 <p className="text-2xl font-bold">30</p>
                 <p className="text-sm text-muted-foreground">
-                  Total para Analise
+                  Total para Análise
                 </p>
               </div>
               <div className="p-4 rounded-xl bg-gradient-to-br from-amber-500/10 to-amber-500/5 border border-amber-500/20">

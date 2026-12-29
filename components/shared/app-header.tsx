@@ -1,13 +1,15 @@
 "use client"
 
-import { LogOut, Moon, Sun, Menu, Building2, MapPin, User, Briefcase, ShieldAlert, Eye } from "lucide-react"
+import { LogOut, Moon, Sun, Menu, Building2, MapPin, User } from "lucide-react"
 import { PetrobrasLogo } from "@/components/ui/petrobras-logo"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useAuthStore } from "@/lib/stores/auth-store"
@@ -17,82 +19,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { useState } from "react"
 import { getNavItems } from "@/lib/auth/nav-items"
-import { SenderSideNavigation } from "@/components/upload/sender-side-navigation"
+import { getProfileTheme } from "@/lib/auth/profile-theme"
 import { cn } from "@/lib/utils"
-
-// ─── Tema por perfil ──────────────────────────────────────────────────────────
-// Cores institucionais Petrobras:
-//   Verde   #00A859 / dark #008A48
-//   Amarelo #2F4F4F / dark #2F4F4F
-//   Azul    #003F7F / dark #0055AA
-
-type ProfileTheme = {
-  label: string
-  Icon: React.ElementType
-  /** Estilo inline do cabeçalho gradiente */
-  headerStyle: React.CSSProperties
-  /** Classes Tailwind para anel do avatar */
-  avatarRingClass: string
-  /** Estilo inline do anel do avatar (cor) */
-  avatarRingStyle: React.CSSProperties
-  /** Classes Tailwind para item ativo */
-  activeClass: string
-  /** Estilo inline para texto/bg ativo */
-  activeStyle: React.CSSProperties
-  /** Classes Tailwind para hover dos itens */
-  hoverClass: string
-  /** Cor inline do ponto indicador */
-  dotStyle: React.CSSProperties
-  /** Texto da badge de label (cor inline) */
-  badgeStyle: React.CSSProperties
-}
-
-function getProfileTheme(userType: string | undefined): ProfileTheme {
-  switch (userType) {
-    case "supervisor":
-      // Gestor → #2F4F4F (dark slate green)
-      return {
-        label: "Gestor",
-        Icon: ShieldAlert,
-        headerStyle: { background: "linear-gradient(135deg, #1e3535 0%, #2f4f4f 55%, #3d6666 100%)" },
-        avatarRingClass: "ring-2 ring-offset-1",
-        avatarRingStyle: { "--tw-ring-color": "#2f4f4f" } as React.CSSProperties,
-        activeClass: "font-semibold",
-        activeStyle: { backgroundColor: "rgba(47,79,79,0.10)", color: "#1e3535" },
-        hoverClass: "transition-all duration-150",
-        dotStyle: { backgroundColor: "#2f4f4f" },
-        badgeStyle: { color: "#1e3535" },
-      }
-    case "auditor":
-      // Monitor → Azul Petrobras
-      return {
-        label: "Monitor",
-        Icon: Eye,
-        headerStyle: { background: "linear-gradient(135deg, #003f7f 0%, #0055aa 55%, #1a6fbb 100%)" },
-        avatarRingClass: "ring-2 ring-offset-1",
-        avatarRingStyle: { "--tw-ring-color": "#0055aa" } as React.CSSProperties,
-        activeClass: "font-semibold",
-        activeStyle: { backgroundColor: "rgba(0,63,127,0.10)", color: "#003f7f" },
-        hoverClass: "transition-all duration-150",
-        dotStyle: { backgroundColor: "#0055aa" },
-        badgeStyle: { color: "#003f7f" },
-      }
-    default:
-      // Remetente / internal → Verde Petrobras
-      return {
-        label: "Remetente",
-        Icon: Briefcase,
-        headerStyle: { background: "linear-gradient(135deg, #008a48 0%, #00a859 55%, #00c46a 100%)" },
-        avatarRingClass: "ring-2 ring-offset-1",
-        avatarRingStyle: { "--tw-ring-color": "#00a859" } as React.CSSProperties,
-        activeClass: "font-semibold",
-        activeStyle: { backgroundColor: "rgba(0,168,89,0.10)", color: "#006636" },
-        hoverClass: "transition-all duration-150",
-        dotStyle: { backgroundColor: "#00a859" },
-        badgeStyle: { color: "#006636" },
-      }
-  }
-}
 
 interface AppHeaderProps {
   subtitle?: string
@@ -140,8 +68,17 @@ export function AppHeader({ subtitle }: AppHeaderProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 shadow-sm">
-      <div className="container flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
+      <header className="fixed inset-x-0 top-0 z-50 flex h-[var(--app-header-height)] w-full flex-col border-b border-border/40 bg-background/95 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/85">
+        {/* Faixa tricolor Petrobras: verde, amarelo e azul */}
+        <div
+          aria-hidden="true"
+          className="h-1.5 w-full shrink-0"
+          style={{
+            background:
+              "linear-gradient(90deg, #00a859 0% 40%, #fdb913 40% 60%, #003f7f 60% 100%)",
+          }}
+        />
+        <div className="container flex h-16 flex-1 items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-shrink-0">
           <PetrobrasLogo size="sm" showText={false} />
           {subtitle && (
@@ -386,9 +323,10 @@ export function AppHeader({ subtitle }: AppHeaderProps) {
             </Sheet>
           </div>
         </TooltipProvider>
-      </div>
-    </header>
-    <SenderSideNavigation />
+        </div>
+      </header>
+      {/* Reserva o espaço do cabeçalho fixo para o conteúdo da página */}
+      <div aria-hidden="true" className="h-[var(--app-header-height)]" />
     </>
   )
 }

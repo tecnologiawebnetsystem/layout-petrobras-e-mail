@@ -1,0 +1,4 @@
+# O .npmrc aponta para o registry interno do JFrog Petrobras (rede corporativa),
+# inacessível nas máquinas de build da Vercel. Sem ele no upload, o build usa
+# o registry público do npm e o pnpm-lock.yaml (que não guarda URLs de registry).
+.npmrc

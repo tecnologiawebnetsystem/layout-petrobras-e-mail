@@ -377,28 +377,26 @@ export default function UploadPage() {
       <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
         <AppHeader subtitle="Solução de Compartilhamento de Arquivos Corporativos" />
 
-        <main className="container mx-auto max-w-7xl px-4 py-6 pb-20">
-          <div className="min-w-0">
-            <BreadcrumbNav
-              items={[{ label: "Upload de Arquivos" }]}
-              dashboardLink="/upload"
-            />
+        <main className="container mx-auto px-4 py-6 max-w-7xl pb-20">
+          <BreadcrumbNav
+            items={[{ label: "Upload de Arquivos" }]}
+            dashboardLink="/upload"
+          />
 
-            <PageHeader
-              icon={Sparkles}
-              title="Remetente"
-              subtitle="Envie documentos para destinatários externos com segurança"
-            />
+          <PageHeader
+            icon={Sparkles}
+            title="Remetente"
+            subtitle="Envie documentos para destinatários externos com segurança"
+          />
 
-            <div className="bg-card/50 backdrop-blur-sm rounded-2xl shadow-xl border p-6 md:p-10 space-y-8 relative overflow-hidden">
+          <MetricsDashboard
+            {...uploadStats}
+            userType="internal"
+            files={uploadFiles}
+          />
+
+          <div className="bg-card/50 backdrop-blur-sm rounded-2xl shadow-xl border p-10 space-y-8 relative overflow-hidden mt-8">
             <form onSubmit={handleSubmit} className="space-y-7">
-              <ApproverInfoCard autoApprove={user?.autoApprove} manager={user?.manager} />
-
-              <RecipientField
-                value={recipient}
-                onChange={setRecipient}
-                disabled={isLoading || showSuccess}
-              />
               <div className="space-y-3">
                 <Label className="text-base font-medium">Anexar Arquivos</Label>
                 <DragDropZone
@@ -428,6 +426,13 @@ export default function UploadPage() {
                   disabled={isLoading || showSuccess}
                 />
               </div>
+              <ApproverInfoCard autoApprove={user?.autoApprove} manager={user?.manager} />
+
+              <RecipientField
+                value={recipient}
+                onChange={setRecipient}
+                disabled={isLoading || showSuccess}
+              />
               <div className="flex flex-col gap-3 pt-6">
                 {isLoading && (
                   <div className="space-y-1">
@@ -465,13 +470,6 @@ export default function UploadPage() {
                 </div>
               </div>
             </form>
-            </div>
-
-            <MetricsDashboard
-              {...uploadStats}
-              userType="internal"
-              files={uploadFiles}
-            />
           </div>
         </main>
         <ScrollToTop />
