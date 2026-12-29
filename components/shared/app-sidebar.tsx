@@ -87,7 +87,6 @@ export function AppSidebar() {
 
   const navItems = getNavItems(user)
   const theme = getProfileTheme(user?.userType)
-  const ProfileIcon = theme.Icon
 
   if (navItems.length === 0) return null
 
@@ -162,20 +161,6 @@ export function AppSidebar() {
             ))}
           </ul>
         </nav>
-
-        <div className="border-t border-border/60 p-3">
-          <div
-            className={cn(
-              "flex items-center rounded-xl bg-muted/60 text-xs font-semibold text-muted-foreground",
-              collapsed ? "justify-center py-2" : "gap-2 px-2.5 py-2",
-            )}
-            title={`Perfil: ${theme.label}`}
-          >
-            <ProfileIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!collapsed && <span className="truncate">Perfil: {theme.label}</span>}
-            {collapsed && <span className="sr-only">Perfil: {theme.label}</span>}
-          </div>
-        </div>
       </aside>
     </TooltipProvider>
   )
