@@ -10,6 +10,7 @@ import { ScrollToTop } from "@/components/shared/scroll-to-top";
 import { ProtectedRoute } from "@/components/auth/protected-route";
 import { DraggableScroll } from "@/components/ui/draggable-scroll";
 import { PageHeader } from "@/components/shared/page-header"
+import { StatCard } from "@/components/shared/stat-card"
 import { ExportCsvDialog } from "@/components/shared/export-csv-dialog"
 import { EmailDetailDialog } from "@/components/monitor/email-detail-dialog"
 import { ForceLookupCard } from "@/components/monitor/force-lookup-card"
@@ -759,58 +760,32 @@ function MonitorContent() {
                 </div>
 
                 {/* Files & Audit Metrics */}
-                <div className="metrics-grid grid gap-4 md:grid-cols-2 lg:grid-cols-6">
-                  <Card>
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
-                        <FileText className="h-3 w-3" /> Total Arquivos
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-2xl font-bold">
-                        {metrics.files.total}
-                      </div>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
-                        <HardDrive className="h-3 w-3" /> Storage Usado
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-2xl font-bold">
-                        {metrics.files.storage_mb.toFixed(2)} MB
-                      </div>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
-                        <Activity className="h-3 w-3" /> Total Logs
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-2xl font-bold">
-                        {metrics.audit.total_logs}
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {metrics.audit.logs_last_7_days} nos ultimos 7 dias
-                      </p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
-                        <Mail className="h-3 w-3" /> Emails Enviados
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-2xl font-bold">
-                        {metrics.emails.total_sent}
-                      </div>
-                    </CardContent>
-                  </Card>
+                <div className="metrics-grid grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                  <StatCard
+                    title="Total Arquivos"
+                    value={metrics.files.total}
+                    icon={<FileText className="h-6 w-6 text-white" />}
+                    gradient="bg-gradient-to-br from-primary to-secondary"
+                  />
+                  <StatCard
+                    title="Storage Usado"
+                    value={`${metrics.files.storage_mb.toFixed(2)} MB`}
+                    icon={<HardDrive className="h-6 w-6 text-white" />}
+                    gradient="bg-gradient-to-br from-blue-500 to-indigo-500"
+                  />
+                  <StatCard
+                    title="Total Logs"
+                    value={metrics.audit.total_logs}
+                    hint={`${metrics.audit.logs_last_7_days} nos últimos 7 dias`}
+                    icon={<Activity className="h-6 w-6 text-white" />}
+                    gradient="bg-gradient-to-br from-yellow-500 to-orange-500"
+                  />
+                  <StatCard
+                    title="Emails Enviados"
+                    value={metrics.emails.total_sent}
+                    icon={<Mail className="h-6 w-6 text-white" />}
+                    gradient="bg-gradient-to-br from-green-500 to-emerald-500"
+                  />
                 </div>
               </>
             )}

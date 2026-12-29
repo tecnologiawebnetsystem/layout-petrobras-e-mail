@@ -11,6 +11,8 @@ interface StatCardProps {
   icon: ReactNode
   /** Classes do gradiente do ícone; também entra como textura leve no fundo do card. */
   gradient: string
+  /** Linha auxiliar opcional exibida abaixo do rótulo. */
+  hint?: string
   onClick?: () => void
   /** Marca o card como filtro selecionado (aplicado junto com activeRingClass). */
   active?: boolean
@@ -27,6 +29,7 @@ export function StatCard({
   value,
   icon,
   gradient,
+  hint,
   onClick,
   active,
   activeRingClass,
@@ -59,6 +62,7 @@ export function StatCard({
         </div>
         <p className="mb-1 text-2xl font-bold text-foreground">{value}</p>
         <p className="text-sm text-muted-foreground">{title}</p>
+        {hint ? <p className="mt-1 text-xs text-muted-foreground/80">{hint}</p> : null}
       </div>
     </Card>
   )
